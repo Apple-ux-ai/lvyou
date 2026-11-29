@@ -56,3 +56,22 @@ class TripChecksTests(unittest.TestCase):
             self.assertEqual(store.create(old).day_plans[0].activities, ["金阁寺"])
         finally:
             store.close()
+
+    def test_outdoor_option_is_only_for_dated_verified_museum_conflicts(self):
+        for plan in [itinerary(), itinerary("2026-12-28", "11:00")]:
+            stop = review(plan)["stops"][0]
+            self.assertEqual(stop["alternative"]["name"], "大阪城公园（天守阁外观）")
+            self.assertIn("google.com/maps/search/", stop["alternative"]["map_url"])
+        for plan in [itinerary(time="17:30"), itinerary(date=None),
+                     itinerary(name="大阪城公园"), itinerary("2025-03-31")]:
+            self.assertNotIn("alternative", review(plan)["stops"][0])
+        self.assertNotIn("alternative", check_trip(itinerary(), today=date(2028, 1, 1))["stops"][0])
+
+    def test_exact_outdoor_stop_counts_as_free_and_does_not_include_facilities(self):
+        outcome = review(itinerary(name="大阪城公园（天守阁外观）", date="2026-12-28"))
+        self.assertEqual(outcome["known_ticket_total_jpy"], 0)
+        self.assertEqual(outcome["unchecked_ticket_stops"], 0)
+        self.assertTrue(outcome["stops"][0]["outdoor"])
+        self.assertEqual(outcome["stops"][0]["status"], "within_published_hours")
+        self.assertEqual(outcome["issues"], [])
+        self.assertEqual(review(itinerary(name="大阪城公园（天守阁外观）", time=None))["stops"][0]["status"], "unverified")

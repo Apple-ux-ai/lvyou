@@ -1,6 +1,7 @@
 [
   {
     "id": "osaka-castle-museum",
+    "alternative_id": "osaka-castle-park-exterior",
     "name": "大阪城天守阁",
     "aliases": ["大阪城天守閣", "大阪城公园 天守阁", "Osaka Castle Museum"],
     "map_query": "大阪城天守閣 大阪",
@@ -12,6 +13,18 @@
     "last_admission": "17:30",
     "closed_month_days": ["12-28", "12-29", "12-30", "12-31", "01-01"],
     "adult_ticket_jpy": 1200
+  },
+  {
+    "id": "osaka-castle-park-exterior",
+    "name": "大阪城公园（天守阁外观）",
+    "aliases": [],
+    "map_query": "大阪城 大手門 大阪市",
+    "source_url": "https://osaka-info.jp/en/spot/osaka-castle-park/",
+    "route_url": "https://osakacastle.net/pdf/access/bf_map_eng.pdf",
+    "verified_on": "2026-11-29",
+    "outdoor": true,
+    "closed_month_days": [],
+    "adult_ticket_jpy": 0
   },
   {
     "id": "kinkakuji",

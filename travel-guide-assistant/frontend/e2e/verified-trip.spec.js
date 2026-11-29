@@ -114,3 +114,51 @@ test("marks a newer edit unsaved when an earlier save finishes", async ({ page, 
   await page.reload();
   await expect(arrival).toHaveValue("11:00");
 });
+
+test("offers an outdoor alternative without changing a trip until accepted, then rechecks it", async ({ page, request }) => {
+  const response = await request.post("http://127.0.0.1:8000/api/trips", { data: {
+    destination: "大阪", days: 1, start_date: "2026-12-27", adult_count: 2, attraction_cap_jpy: 2000,
+    day_plans: [{ day: 1, title: "大阪", stops: [
+      { name: "大阪城天守阁", visit_time: "17:45", category: "ticket", budget: 100 },
+      { name: "晚饭", visit_time: "19:00", category: "food", budget: 75 }
+    ] }]
+  } });
+  expect(response.ok()).toBeTruthy();
+  const { id } = await response.json();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/pages/planner.html?tripId=" + id);
+  const results = page.locator(".review-results");
+  const check = page.getByRole("button", { name: "检查行程", exact: true });
+  const apply = page.getByRole("button", { name: "换成户外备选", exact: true });
+  await check.click();
+  await expect(apply).toBeVisible();
+  await expect(page.locator(".review-alternative").getByRole("link", { name: "大手门地图" })).toHaveAttribute("href", /google\.com\/maps\/search/);
+  await expect(page.getByLabel("大阪城天守阁 到达时间")).toHaveValue("17:45");
+  if (process.env.TRAVELMATE_TEST_SCREENSHOTS) {
+    await page.locator(".review-alternative").screenshot({ path: test.info().outputPath("outdoor-option.png") });
+  }
+  await page.getByLabel("大阪城天守阁 到达时间").fill("17:50");
+  await expect(apply).toHaveCount(0);
+  await check.click();
+  await apply.click();
+  await expect(page.getByLabel("大阪城公园（天守阁外观） 到达时间")).toHaveValue("17:50");
+  await expect(page.getByLabel("晚饭 到达时间")).toHaveValue("19:00");
+  await expect(results.getByText(/已知成人门票小计：0 日元/)).toBeVisible();
+  await expect(results.getByText(/超过门票预算/)).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".print-trip").getByText(/17:50.*大阪城公园/)).toBeVisible();
+  await expect(page.locator(".print-trip").getByRole("link", { name: "大手门地图" })).toBeVisible();
+  if (process.env.TRAVELMATE_TEST_SCREENSHOTS) {
+    await page.pdf({ path: test.info().outputPath("outdoor-plan.pdf"), format: "A4" });
+  }
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("button", { name: "更新行程", exact: true }).click();
+  await expect(page.getByText("行程已保存到个人中心")).toBeVisible();
+  const saved = await request.get("http://127.0.0.1:8000/api/trips/" + id);
+  expect((await saved.json()).day_plans[0].stops).toEqual([
+    { name: "大阪城公园（天守阁外观）", visit_time: "17:50", category: "other", budget: null },
+    { name: "晚饭", visit_time: "19:00", category: "food", budget: 75 }
+  ]);
+  await page.reload();
+  await expect(page.getByLabel("大阪城公园（天守阁外观） 到达时间")).toHaveValue("17:50");
+});

@@ -17,6 +17,17 @@ def _key(name: str) -> str:
 BY_NAME = {_key(name): place for place in CATALOG for name in (place["name"], *place["aliases"])}
 
 
+BY_ID = {place["id"]: place for place in CATALOG}
+
+
+def _map_url(place: dict) -> str:
+    return "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": place["map_query"]})
+
+
+def _stale(place: dict, today: date) -> bool:
+    return (today - date.fromisoformat(place["verified_on"])).days > 180
+
+
 def check_trip(itinerary: Itinerary, *, today: date | None = None) -> dict:
     today = today or date.today()
     results, issues = [], []
@@ -39,8 +50,8 @@ def check_trip(itinerary: Itinerary, *, today: date | None = None) -> dict:
                 continue
 
             row.update(source_url=place["source_url"], verified_on=place["verified_on"])
-            row["map_url"] = "https://www.google.com/maps/search/?" + urlencode({"api": 1, "query": place["map_query"]})
-            if (today - date.fromisoformat(place["verified_on"])).days > 180:
+            row["map_url"] = _map_url(place)
+            if _stale(place, today):
                 warn("source_stale")
                 unchecked += 1
                 continue
@@ -49,6 +60,8 @@ def check_trip(itinerary: Itinerary, *, today: date | None = None) -> dict:
                 unchecked += 1
                 continue
             row.update({k: place.get(k) for k in ("opens", "closes", "last_admission", "adult_ticket_jpy")})
+            if place.get("outdoor"):
+                row.update(outdoor=True, route_url=place["route_url"])
             priced += 1
             if itinerary.adult_count is not None:
                 total += place["adult_ticket_jpy"] * itinerary.adult_count
@@ -57,7 +70,7 @@ def check_trip(itinerary: Itinerary, *, today: date | None = None) -> dict:
             if visit_date and visit_date.strftime("%m-%d") in place["closed_month_days"]:
                 row["status"] = "conflict"
                 warn("closed")
-            elif stop.visit_time and (
+            elif stop.visit_time and not place.get("outdoor") and (
                 stop.visit_time < place["opens"] or stop.visit_time >= place["closes"]
                 or (place.get("last_admission") and stop.visit_time > place["last_admission"])
             ):
@@ -65,6 +78,15 @@ def check_trip(itinerary: Itinerary, *, today: date | None = None) -> dict:
                 warn("outside_admission")
             elif visit_date and stop.visit_time:
                 row["status"] = "within_published_hours"
+            if row["status"] == "conflict" and visit_date and stop.visit_time:
+                alternative = BY_ID.get(place.get("alternative_id"))
+                if alternative and not _stale(alternative, today):
+                    row["alternative"] = {
+                        "name": alternative["name"],
+                        "map_url": _map_url(alternative),
+                        "route_url": alternative["route_url"],
+                        "source_url": alternative["source_url"],
+                    }
     ticket_total = total if priced and itinerary.adult_count is not None else None
     cap = itinerary.attraction_cap_jpy
     if cap is not None and ticket_total is not None and ticket_total > cap:

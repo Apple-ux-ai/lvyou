@@ -292,30 +292,43 @@
       return <p>已知成人门票小计：{result.known_ticket_total_jpy == null ? "未计算" : result.known_ticket_total_jpy.toLocaleString() + " 日元"}；{result.unchecked_ticket_stops} 项门票或活动费用未核实。此小计不含交通及其他花费。</p>;
     }
 
+    function OutdoorDetails({ stop }) {
+      return <span className="stop-facts">仅看天守阁外观，公园公共区域免费；不含场馆，临时管制请看官方公告。西侧可从大手门经樱门前往。 <a href={stop.map_url} target="_blank" rel="noreferrer">大手门地图</a> · <a href={stop.route_url} target="_blank" rel="noreferrer">官方路线图</a></span>;
+    }
+
     function StopCheck({ stop, showMap = false }) {
+      if (stop.outdoor) return <>{stop.status === "unverified" && "待核实 · "}<OutdoorDetails stop={stop} /> · <a href={stop.source_url} target="_blank" rel="noreferrer">官方资料（{stop.verified_on}）</a></>;
       return <>{stop.status === "within_published_hours" ? "在公布时段内" : stop.status === "conflict" ? "与公布时段冲突" : "待核实"} {stop.opens && <span className="stop-facts">公布开放 {stop.opens}–{stop.closes}{stop.last_admission && " · 最晚入场 " + stop.last_admission} · 成人 {stop.adult_ticket_jpy.toLocaleString()} 日元/人　</span>} {stop.source_url && <a href={stop.source_url} target="_blank" rel="noreferrer">官方资料（{stop.verified_on}）</a>} {showMap && stop.map_url && <a href={stop.map_url} target="_blank" rel="noreferrer">地图</a>}</>;
     }
 
-    function TripReview({ trip, onChange, payload, reviewKey, current, stale, setReview }) {
+    function TripReview({ trip, onChange, onReplace, payload, reviewKey, current, stale, setReview }) {
       const [pending, setPending] = useState(false);
       const [error, setError] = useState("");
+      const check = (planPayload, key) => {
+        setPending(true); setError(""); setReview(null);
+        window.TravelMate.api.checkTrip(planPayload, (data) => {
+          setReview({ key, data }); setPending(false);
+        }, () => {
+          setError("暂时无法核验。请确认本地后端已启动，再试一次。"); setPending(false);
+        });
+      };
       const run = (event) => {
         event.preventDefault();
         if (trip.dayPlans.some((day) => day.items.some((item) => !item.text.trim()))) {
           setError("请填写活动名称，或删除空白活动后再检查。");
           return;
         }
-        setPending(true); setError(""); setReview(null);
-        window.TravelMate.api.checkTrip(payload, (data) => {
-          setReview({ key: reviewKey, data }); setPending(false);
-        }, () => {
-          setError("暂时无法核验。请确认本地后端已启动，再试一次。"); setPending(false);
-        });
+        check(payload, reviewKey);
+      };
+      const useAlternative = (stop) => {
+        if (pending || !current) return;
+        const next = onReplace(stop);
+        if (next) check(next, JSON.stringify(next));
       };
       return <section className="review-panel" aria-label="行程核验">
         <h2>出发前检查</h2>
         {trip.isSample && <p>这是关西示例行程；示例价格和时间不是实时信息。</p>}
-        <p>按景点当地时间填日期和到达时间。目前支持大阪城天守阁（非公园）和金阁寺；不保证临时开放或有票。</p>
+        <p>按景点当地时间填日期和到达时间。目前支持大阪城天守阁、金阁寺，以及单独标记的天守阁外观路线；不保证临时开放或有票。</p>
         <form onSubmit={run} className="review-form">
           <label>出发日期 <input className="form-input" type="date" value={trip.startDate || ""} onChange={(e) => onChange({ startDate: e.target.value })} /></label>
           <label>成人数 <input className="form-input" type="number" min="1" max="99" value={trip.adultCount ?? ""} onChange={(e) => onChange({ adultCount: e.target.value })} /></label>
@@ -330,6 +343,12 @@
           {current.issues.length > 0 && <ul>{current.issues.map((issue, i) => <li key={i}>{issue.day ? "第 " + issue.day + " 天 · " + issue.name + "：" : ""}{REVIEW_ISSUES[issue.code]}</li>)}</ul>}
           <ul>{current.stops.map((stop, i) => <li key={i}>第 {stop.day} 天{stop.date && "（" + stop.date + "）"} · {stop.name}：<StopCheck stop={stop} showMap /></li>)}</ul>
         </div>}
+        {current?.stops.filter((stop) => stop.alternative).map((stop) => <div key={stop.day + ":" + stop.index} className="review-alternative">
+          <p><strong>第 {stop.day} 天 · {stop.visit_time} 的户外备选：{stop.alternative.name}</strong></p>
+          <p><OutdoorDetails stop={stop.alternative} /></p>
+          <p>保留原定到达时间，未核算前后路程；替换后请保存行程。</p>
+          <button type="button" className="add-btn" onClick={() => useAlternative(stop)}>换成户外备选</button>
+        </div>)}
       </section>;
     }
 
@@ -447,6 +466,22 @@
         })
       }));
 
+      const replaceWithAlternative = (stop) => {
+        if (!current?.stops.includes(stop) || !stop.alternative) return null;
+        const days = trip.dayPlans.filter((day) => day.day === stop.day);
+        const item = days.length === 1 && days[0].items[stop.index];
+        if (!item || item.text !== stop.name || item.time !== stop.visit_time) return null;
+        const next = {
+          ...trip, dayPlans: trip.dayPlans.map((day) => day !== days[0] ? day : {
+            ...day, items: day.items.map((entry, index) => index !== stop.index ? entry : {
+              ...entry, text: stop.alternative.name, cat: "other", budget: null
+            })
+          })
+        };
+        setTrip(next);
+        return window.TravelMate.planner.toApi(next);
+      };
+
       const total = trip.dayPlans.reduce((sum, day) => sum + (window.TravelMate.planner.dayBudget(day) ?? 0), 0);
 
       const handleSave = () => {
@@ -497,7 +532,7 @@
           {hasUnsavedChanges && !saving && <p className="page-state" role="status">当前修改尚未保存，请再次保存。</p>}
           <PlannerHeader trip={trip} total={total} />
           <TripReview trip={trip} onChange={(patch) => setTrip((prev) => ({ ...prev, ...patch }))}
-            payload={payload} reviewKey={reviewKey} current={current} stale={stale} setReview={setReview} />
+            onReplace={replaceWithAlternative} payload={payload} reviewKey={reviewKey} current={current} stale={stale} setReview={setReview} />
           <PrintableTrip trip={trip} current={current} stale={stale} />
           <DayTabs trip={trip} activeDay={activeDay} onSelect={setActiveDay} />
           <div className="planner-layout">
@@ -636,6 +671,7 @@
       .activity-delete{opacity:1}
     }
       .review-panel{margin:1rem auto;padding:1rem;border:1px solid var(--border);border-radius:var(--radius);max-width:1200px}
+    .review-alternative{margin-top:.8rem;padding:.65rem .8rem;border:1px solid var(--border);border-radius:var(--radius)}
     .review-panel h2{font-size:1.1rem;margin:0 0 .45rem}
     .review-panel p,.review-results li{font-size:.875rem;margin:.35rem 0}
     .review-form{display:flex;gap:.65rem;flex-wrap:wrap;align-items:end;margin-top:.8rem}
