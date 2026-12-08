@@ -116,6 +116,7 @@ class DeepSeekLLMAdapter:
             payload["thinking"] = {"type": "disabled"}
 
         emitted = False
+        completed = False
         try:
             async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport) as client:
                 async with client.stream(
@@ -133,6 +134,7 @@ class DeepSeekLLMAdapter:
                             continue
                         data = line[5:].strip()
                         if data == "[DONE]":
+                            completed = True
                             break
                         event = json.loads(data)
                         choices = event.get("choices") or []
@@ -141,6 +143,8 @@ class DeepSeekLLMAdapter:
                         if isinstance(content, str) and content:
                             emitted = True
                             yield content
+            if not completed:
+                raise LLMTransportError("DeepSeek stream ended without [DONE]")
             if not emitted:
                 raise LLMTransportError("DeepSeek stream contained no text")
         except asyncio.CancelledError:
@@ -354,7 +358,15 @@ class RAGChatService:
 
         llm_started = time.perf_counter()
         if planning:
-            result = await self._stream_itinerary(messages, citations)
+            try:
+                result = await self._stream_itinerary(messages, citations)
+            except LLMTransportError:
+                yield ChatStreamChunk(
+                    event="error",
+                    error_code="llm_stream_error",
+                    error_message="The itinerary stream was interrupted.",
+                )
+                return
             llm_ms = (time.perf_counter() - llm_started) * 1000
             for text in _split_text_chunks(result.text):
                 yield ChatStreamChunk(
