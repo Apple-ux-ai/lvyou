@@ -9,7 +9,8 @@
 ## Day 1-2 京都
 
 - 伏见稻荷大社：千本鸟居徒步，免费，建议清晨去避开人流
-- 岚山：竹林小径、渡月桥、天龙寺；小火车先查[运行日](https://www.sagano-kanko.co.jp/en/train-info/)和[余票](https://www.sagano-kanko.co.jp/en/ticket/)，票价见下方。
+- 岚山：竹林小径、渡月桥、天龙寺。先选[庭园或庭园加诸堂](https://www.tenryuji.com/visit/index.html)，想看[法堂云龙图](https://www.tenryuji.com/unryuzu/index.html)要另查开放和买票，不能按庭园时间安排。
+- 嵯峨野小火车先查[运行日](https://www.sagano-kanko.co.jp/en/train-info/)和[余票](https://www.sagano-kanko.co.jp/en/ticket/)，票价见下方。
 - 金阁寺：高中生及以上 500 日元（[官方参拜信息](https://www.shokoku-ji.jp/kinkakuji/access/)），镜湖倒影是经典机位
 - 住宿建议：京都站附近或河原町，交通便利
 
