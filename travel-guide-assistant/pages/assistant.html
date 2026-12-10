@@ -287,9 +287,9 @@
             )}
             <button className="ghost-btn" onClick={() => {
               try {
-                const draft = window.TravelMate.planner.fromApi(itinerary);
-                localStorage.setItem("travelmate-planner-draft", JSON.stringify(draft));
-                window.TravelMate.utils.go("planner.html");
+                const planner = window.TravelMate.planner;
+                const draftId = planner.storeDraft(planner.fromApi(itinerary));
+                window.TravelMate.utils.go("planner.html", { draftId });
               } catch (e) { alert("打开规划器失败"); }
             }}>编辑行程</button>
 

@@ -92,17 +92,6 @@
       ]
     };
 
-    function loadTrip() {
-      try {
-        const raw = localStorage.getItem("travelmate-planner-draft");
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.dayPlans) return parsed;
-        }
-      } catch (e) { /* ignore */ }
-      return { ...JSON.parse(JSON.stringify(DEFAULT_TRIP)), isSample: true };
-    }
-
     function Topbar({ onSave, saving }) {
       const [theme, setThemeState] = useState(() => (document.documentElement.classList.contains("dark") ? "dark" : "light"));
       const toggleTheme = () => setThemeState(window.TravelMate.utils.toggleTheme());
@@ -386,11 +375,13 @@
     }
 
     function App() {
-      const [trip, setTrip] = useState(loadTrip);
+      const [tripId, setTripId] = useState(() => window.TravelMate.utils.getQueryParam("tripId"));
+      const [draftId] = useState(() => window.TravelMate.utils.getQueryParam("draftId"));
+      const [draft] = useState(() => tripId ? null : window.TravelMate.planner.readDraft(draftId));
+      const [trip, setTrip] = useState(() => draft?.trip || { ...JSON.parse(JSON.stringify(DEFAULT_TRIP)), isSample: true });
       const [activeDay, setActiveDay] = useState(1);
       const [savedKey, setSavedKey] = useState(null);
       const [saveNotice, setSaveNotice] = useState(null);
-      const [tripId, setTripId] = useState(() => window.TravelMate.utils.getQueryParam("tripId"));
       const [loading, setLoading] = useState(() => Boolean(window.TravelMate.utils.getQueryParam("tripId")));
       const [saving, setSaving] = useState(false);
       const [loadError, setLoadError] = useState("");
@@ -500,10 +491,11 @@
           setTripId(savedTrip.id);
           if (!tripId) {
             const url = new URL(window.location.href);
+            url.searchParams.delete("draftId");
             url.searchParams.set("tripId", savedTrip.id);
             window.history.replaceState(null, "", url);
+            window.TravelMate.planner.clearDraft(draft);
           }
-          localStorage.removeItem("travelmate-planner-draft");
           setSavedKey(submittedKey);
           setSaveNotice({ key: submittedKey });
         };
@@ -518,6 +510,9 @@
         }
       };
 
+      if (!tripId && draftId !== null && !draft) {
+        return <div className="app"><div className="page-state error" role="alert">找不到这份行程草稿。请返回对话重新打开，或到个人中心查看已保存的行程。 <a href="assistant.html">返回对话</a> <a href="profile.html">个人中心</a></div></div>;
+      }
       if (loadError) {
         return <div className="app"><div className="page-state error" role="alert">{loadError} <button onClick={() => location.reload()}>重试</button> <a href="profile.html">返回个人中心</a></div></div>;
       }
