@@ -7,6 +7,7 @@
 
   function chatStream(message, handlers, history, sessionId) {
     var h = handlers || {};
+    var terminalReceived = false;
     var body = {
       message: message,
       history: history || [],
@@ -45,7 +46,7 @@
         var eventName = null;
 
         function consumeLine(line) {
-          if (line.startsWith(':')) return;
+          if (terminalReceived || line.startsWith(':')) return;
           if (line.startsWith('event:')) {
             eventName = line.slice(6).trim();
           } else if (line.startsWith('data:')) {
@@ -54,6 +55,7 @@
               eventName = null;
               return;
             }
+            terminalReceived = eventName === 'done' || eventName === 'error';
             dispatch(eventName, payload, h);
             eventName = null;
           }
@@ -64,6 +66,12 @@
             if (result.done) {
               buffer += decoder.decode();
               if (buffer) consumeLine(buffer);
+              if (!terminalReceived) {
+                var interrupted = new Error('Chat response ended before a terminal event');
+                if (h.signal && h.signal.aborted) interrupted.name = 'AbortError';
+                else interrupted.code = 'stream_interrupted';
+                throw interrupted;
+              }
               if (h.onComplete) h.onComplete();
               return;
             }
@@ -81,6 +89,7 @@
         return pump();
       })
       .catch(function (err) {
+        if (terminalReceived) return;
         if (err && err.name === 'AbortError') {
           if (h.onAbort) h.onAbort();
           return;
@@ -134,6 +143,14 @@
       });
   }
 
+  function checkTrip(itinerary, onOk, onError) {
+    requestJSON(API_BASE + '/api/trips/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(itinerary)
+    }, onOk, onError);
+  }
+
   function saveTrip(itinerary, onOk, onError) {
     requestJSON(API_BASE + '/api/trips', {
       method: 'POST',
@@ -164,6 +181,7 @@
     saveTrip: saveTrip,
     getTrip: getTrip,
     listTrips: listTrips,
-    updateTrip: updateTrip
+    updateTrip: updateTrip,
+    checkTrip: checkTrip
   };
 })();
