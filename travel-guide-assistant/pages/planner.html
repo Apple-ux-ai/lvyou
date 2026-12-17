@@ -480,6 +480,11 @@
 
       const total = trip.dayPlans.reduce((sum, day) => sum + (window.TravelMate.planner.dayBudget(day) ?? 0), 0);
 
+      const reportSaveConflict = () => {
+        setSaveConflict(true);
+        setSaveError("这份行程已在别处更新。当前修改还在本页，请对照最新版再调整。");
+      };
+
       const handleSave = () => {
         if (saving) return;
         if (trip.dayPlans.some((day) => day.items.some((item) => !item.text.trim()))) {
@@ -496,7 +501,9 @@
           const confirmedKey = JSON.stringify(window.TravelMate.planner.toApi(window.TravelMate.planner.fromApi(savedTrip)));
           setSaving(false);
           setTripId(savedTrip.id);
-          setSavedVersion(savedTrip.updated_at);
+          // A first-save replay identifies the original trip but may expose an
+          // update this editor never loaded. Keep its original write version.
+          setSavedVersion(tripId ? savedTrip.updated_at : savedTrip.created_at);
           if (!tripId) {
             const url = new URL(window.location.href);
             url.searchParams.delete("draftId");
@@ -505,13 +512,16 @@
             window.TravelMate.planner.clearDraft(draft);
           }
           setSavedKey(confirmedKey);
+          if (!tripId && savedTrip.created_at !== savedTrip.updated_at) {
+            reportSaveConflict();
+            return;
+          }
           setSaveNotice({ key: confirmedKey });
         };
         const onError = (error) => {
           setSaving(false);
           if (error?.status === 409) {
-            setSaveConflict(true);
-            setSaveError("这份行程已在别处更新。当前修改还在本页，请对照最新版再调整。");
+            reportSaveConflict();
             return;
           }
           setSaveError(error && error.message ? `保存失败：${error.message}` : "保存失败，请稍后重试");

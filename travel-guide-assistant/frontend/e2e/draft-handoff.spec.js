@@ -104,3 +104,67 @@ test("assistant save retry links to the trip already written by the first reques
   await expect(page).toHaveURL(/\?tripId=[^&]+$/);
   expect(new URL(page.url()).searchParams.get("tripId")).toBe(firstSavedId);
 });
+
+for (const otherTabUpdates of [false, true]) {
+  test(`retries a lost first save ${otherTabUpdates ? "after another tab saves" : "without an intervening save"}`, async ({ page, context, request }) => {
+    const destination = otherTabUpdates ? "双标签保存测试" : "重试保存测试";
+    const key = otherTabUpdates ? "349abe83bec8411bac9c0a6184bd6472" : "677ff8a341aa423283327839860dce73";
+    await page.addInitScript(({ destination, key }) => {
+      localStorage.setItem("travelmate-planner-draft:" + key, JSON.stringify({
+        title: destination, destination, days: 1, dayPlans: [{
+          day: 1, title: "大阪", items: [
+            { id: "castle", text: "大阪城天守阁", time: "17:45", cat: "ticket" },
+            { id: "dinner", text: "晚饭", time: "19:00", cat: "food" }
+          ]
+        }]
+      }));
+    }, { destination, key });
+
+    let firstSavedId;
+    await page.route("**/api/trips", async (route) => {
+      if (route.request().method() !== "POST" || firstSavedId) return route.continue();
+      const response = await route.fetch();
+      firstSavedId = (await response.json()).id;
+      await route.abort();
+    });
+    await page.goto("/pages/planner.html?draftId=" + key);
+    await save(page, "保存行程").click();
+    await expect(page.getByRole("alert")).toContainText("保存失败");
+    expect(firstSavedId).toBeTruthy();
+
+    if (otherTabUpdates) {
+      const otherTab = await context.newPage();
+      await otherTab.goto("/pages/planner.html?tripId=" + firstSavedId);
+      await otherTab.getByLabel("大阪城天守阁 到达时间").fill("11:00");
+      await save(otherTab, "更新行程").click();
+      await expect(notice(otherTab)).toBeVisible();
+    }
+    const dinner = page.getByLabel("晚饭 到达时间");
+    await dinner.fill("20:00");
+    await save(page, "保存行程").click();
+    await expect(page).toHaveURL(new RegExp("tripId=" + firstSavedId + "$"));
+    if (otherTabUpdates) {
+      await expect(page.getByRole("alert")).toContainText("这份行程已在别处更新");
+      await expect(page.getByRole("link", { name: "在新标签页查看最新版" })).toBeVisible();
+    }
+    const updateResponse = page.waitForResponse((response) =>
+      response.request().method() === "PUT" && response.url().endsWith("/api/trips/" + firstSavedId));
+    await save(page, "更新行程").click();
+    expect((await updateResponse).status()).toBe(otherTabUpdates ? 409 : 200);
+    if (otherTabUpdates) {
+      await expect(page.getByRole("alert")).toContainText("这份行程已在别处更新");
+      await expect(dinner).toHaveValue("20:00");
+    } else {
+      await expect(notice(page)).toBeVisible();
+    }
+
+    const listed = await request.get("http://127.0.0.1:8000/api/trips");
+    expect(listed.ok()).toBeTruthy();
+    const matches = (await listed.json()).filter((trip) => trip.destination === destination);
+    expect(matches).toHaveLength(1);
+    expect(matches[0].id).toBe(firstSavedId);
+    const [castle, savedDinner] = matches[0].day_plans[0].stops;
+    expect(castle.visit_time).toBe(otherTabUpdates ? "11:00" : "17:45");
+    expect(savedDinner.visit_time).toBe(otherTabUpdates ? "19:00" : "20:00");
+  });
+}
