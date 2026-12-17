@@ -378,14 +378,18 @@
       const [tripId, setTripId] = useState(() => window.TravelMate.utils.getQueryParam("tripId"));
       const [draftId] = useState(() => window.TravelMate.utils.getQueryParam("draftId"));
       const [draft] = useState(() => tripId ? null : window.TravelMate.planner.readDraft(draftId));
+      // The handoff ID keeps first-save retries stable even if the page reloads.
+      const [firstSaveKey] = useState(() => tripId ? null : draftId || window.TravelMate.api.makeSaveKey());
       const [trip, setTrip] = useState(() => draft?.trip || { ...JSON.parse(JSON.stringify(DEFAULT_TRIP)), isSample: true });
       const [activeDay, setActiveDay] = useState(1);
       const [savedKey, setSavedKey] = useState(null);
+      const [savedVersion, setSavedVersion] = useState(null);
       const [saveNotice, setSaveNotice] = useState(null);
       const [loading, setLoading] = useState(() => Boolean(window.TravelMate.utils.getQueryParam("tripId")));
       const [saving, setSaving] = useState(false);
       const [loadError, setLoadError] = useState("");
       const [saveError, setSaveError] = useState("");
+      const [saveConflict, setSaveConflict] = useState(false);
       const [review, setReview] = useState(null);
       const payload = window.TravelMate.planner.toApi(trip);
       const reviewKey = JSON.stringify(payload);
@@ -410,6 +414,7 @@
           setTrip(loadedTrip);
           setSavedKey(JSON.stringify(window.TravelMate.planner.toApi(loadedTrip)));
           setTripId(savedTrip.id);
+          setSavedVersion(savedTrip.updated_at);
           setActiveDay(loadedTrip.dayPlans[0] ? loadedTrip.dayPlans[0].day : 1);
           setLoading(false);
         }, (error) => {
@@ -483,12 +488,15 @@
         }
         setSaving(true);
         setSaveError("");
+        setSaveConflict(false);
         setSaveNotice(null);
         const itinerary = payload;
-        const submittedKey = reviewKey;
         const onOk = (savedTrip) => {
+          // A retry may return a plan created before the latest local edits.
+          const confirmedKey = JSON.stringify(window.TravelMate.planner.toApi(window.TravelMate.planner.fromApi(savedTrip)));
           setSaving(false);
           setTripId(savedTrip.id);
+          setSavedVersion(savedTrip.updated_at);
           if (!tripId) {
             const url = new URL(window.location.href);
             url.searchParams.delete("draftId");
@@ -496,17 +504,22 @@
             window.history.replaceState(null, "", url);
             window.TravelMate.planner.clearDraft(draft);
           }
-          setSavedKey(submittedKey);
-          setSaveNotice({ key: submittedKey });
+          setSavedKey(confirmedKey);
+          setSaveNotice({ key: confirmedKey });
         };
         const onError = (error) => {
           setSaving(false);
+          if (error?.status === 409) {
+            setSaveConflict(true);
+            setSaveError("这份行程已在别处更新。当前修改还在本页，请对照最新版再调整。");
+            return;
+          }
           setSaveError(error && error.message ? `保存失败：${error.message}` : "保存失败，请稍后重试");
         };
         if (tripId) {
-          window.TravelMate.api.updateTrip(tripId, itinerary, onOk, onError);
+          window.TravelMate.api.updateTrip(tripId, itinerary, onOk, onError, savedVersion);
         } else {
-          window.TravelMate.api.saveTrip(itinerary, onOk, onError);
+          window.TravelMate.api.saveTrip(itinerary, onOk, onError, firstSaveKey);
         }
       };
 
@@ -523,8 +536,12 @@
       return (
         <div className="app">
           <Topbar onSave={handleSave} saving={saving} />
-          {saveError && <div className="page-state error" role="alert">{saveError}<button className="ghost-btn" onClick={() => setSaveError("")}>知道了</button></div>}
-          {hasUnsavedChanges && !saving && <p className="page-state" role="status">当前修改尚未保存，请再次保存。</p>}
+          {saveError && <div className="page-state error" role="alert">
+            {saveError} {saveConflict && tripId &&
+              <a href={`planner.html?tripId=${encodeURIComponent(tripId)}`} target="_blank" rel="noopener">在新标签页查看最新版</a>}
+            <button className="ghost-btn" onClick={() => setSaveError("")}>知道了</button>
+          </div>}
+          {hasUnsavedChanges && !saving && !saveConflict && <p className="page-state" role="status">当前修改尚未保存，请再次保存。</p>}
           <PlannerHeader trip={trip} total={total} />
           <TripReview trip={trip} onChange={(patch) => setTrip((prev) => ({ ...prev, ...patch }))}
             onReplace={replaceWithAlternative} payload={payload} reviewKey={reviewKey} current={current} stale={stale} setReview={setReview} />

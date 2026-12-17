@@ -370,6 +370,7 @@
       const streamFinishedRef = useRef(false);
       const streamMsgIndexRef = useRef(-1);
       const abortRef = useRef(null);
+      const saveKeyRef = useRef(null);
 
       useEffect(() => {
         saveChatHistory(messages);
@@ -451,6 +452,8 @@
         setMessages(newMessages);
         setStreaming(true);
         setItinerary(null);
+        saveKeyRef.current = null;
+        setSaving(false);
         setSavedTip(false);
         setSavedTripId(null);
         setSaveError("");
@@ -559,6 +562,8 @@
         saveChatHistory([]);
         setSessionId(createChatSessionId());
         setItinerary(null);
+        saveKeyRef.current = null;
+        setSaving(false);
         setSavedTip(false);
         setSavedTripId(null);
         setSaveError("");
@@ -566,17 +571,21 @@
 
       const handleSaveTrip = () => {
         if (!itinerary || saving || savedTripId) return;
+        const saveKey = saveKeyRef.current || window.TravelMate.api.makeSaveKey();
+        saveKeyRef.current = saveKey;
         setSaving(true);
         setSaveError("");
         window.TravelMate.api.saveTrip(itinerary, (trip) => {
+          if (saveKeyRef.current !== saveKey) return;
           setSaving(false);
           setSavedTripId(trip.id);
           setSavedTip(true);
           setTimeout(() => setSavedTip(false), 2500);
         }, (error) => {
+          if (saveKeyRef.current !== saveKey) return;
           setSaving(false);
           setSaveError(error && error.message ? `保存失败：${error.message}` : "保存失败，请稍后重试");
-        });
+        }, saveKey);
       };
 
       return (

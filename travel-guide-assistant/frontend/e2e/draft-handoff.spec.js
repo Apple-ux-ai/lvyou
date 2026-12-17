@@ -70,3 +70,37 @@ test("a failed first save leaves the draft available to reload", async ({ page }
   await page.reload();
   await expect(heading(page, "京都 3 天行程")).toBeVisible();
 });
+
+test("retry after a lost save response reopens the original saved itinerary", async ({ page }) => {
+  await openAssistantDraft(page, "去京都旅行3天，预算5000元", "京都 3 天行程");
+  let firstSavedId;
+  await page.route("**/api/trips", async (route) => {
+    if (route.request().method() !== "POST" || firstSavedId) return route.continue();
+    const response = await route.fetch();
+    firstSavedId = (await response.json()).id;
+    await route.abort();
+  });
+  await save(page, "保存行程").click();
+  await expect(page.getByRole("alert")).toContainText("保存失败");
+  await page.reload();
+  await save(page, "保存行程").click();
+  await expect(page).toHaveURL(/\?tripId=[^&]+$/);
+  expect(new URL(page.url()).searchParams.get("tripId")).toBe(firstSavedId);
+});
+
+test("assistant save retry links to the trip already written by the first request", async ({ page }) => {
+  let firstSavedId;
+  await page.route("**/api/trips", async (route) => {
+    if (route.request().method() !== "POST" || firstSavedId) return route.continue();
+    const response = await route.fetch();
+    firstSavedId = (await response.json()).id;
+    await route.abort();
+  });
+  await page.goto("/pages/assistant.html?query=" + encodeURIComponent("去京都旅行3天，预算5000元"));
+  await save(page, "保存行程").click();
+  await expect(page.getByRole("alert")).toContainText("保存失败");
+  await save(page, "重试保存").click();
+  await save(page, "打开已保存行程").click();
+  await expect(page).toHaveURL(/\?tripId=[^&]+$/);
+  expect(new URL(page.url()).searchParams.get("tripId")).toBe(firstSavedId);
+});

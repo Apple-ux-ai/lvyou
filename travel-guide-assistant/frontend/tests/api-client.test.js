@@ -199,11 +199,13 @@ describe("TravelMate API client", () => {
     });
     const onOk = vi.fn();
 
-    api.saveTrip(itinerary, onOk);
+    const saveKey = "e853e032cebc42e699ebc7e10756ca4c";
+    api.saveTrip(itinerary, onOk, undefined, saveKey);
     await vi.waitFor(() => expect(onOk).toHaveBeenCalledWith(savedTrip));
 
     expect(request.url).toBe("http://test/api/trips");
     expect(request.options.method).toBe("POST");
+    expect(request.options.headers["Idempotency-Key"]).toBe(saveKey);
     expect(JSON.parse(request.options.body)).toEqual(itinerary);
   });
 

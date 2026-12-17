@@ -132,7 +132,11 @@
   function requestJSON(url, options, onOk, onError) {
     fetch(url, options)
       .then(function (resp) {
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        if (!resp.ok) {
+          const error = new Error('HTTP ' + resp.status);
+          error.status = resp.status;
+          throw error;
+        }
         return resp.json();
       })
       .then(function (payload) {
@@ -151,10 +155,17 @@
     }, onOk, onError);
   }
 
-  function saveTrip(itinerary, onOk, onError) {
+  function makeSaveKey() {
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function saveTrip(itinerary, onOk, onError, saveKey) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (saveKey) headers['Idempotency-Key'] = saveKey;
     requestJSON(API_BASE + '/api/trips', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify(itinerary)
     }, onOk, onError);
   }
@@ -167,10 +178,12 @@
     requestJSON(API_BASE + '/api/trips', undefined, onOk, onError);
   }
 
-  function updateTrip(id, itinerary, onOk, onError) {
+  function updateTrip(id, itinerary, onOk, onError, updatedAt) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (updatedAt) headers['X-Trip-Updated-At'] = updatedAt;
     requestJSON(API_BASE + '/api/trips/' + encodeURIComponent(id), {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify(itinerary)
     }, onOk, onError);
   }
@@ -179,6 +192,7 @@
   window.TravelMate.api = {
     chatStream: chatStream,
     saveTrip: saveTrip,
+    makeSaveKey: makeSaveKey,
     getTrip: getTrip,
     listTrips: listTrips,
     updateTrip: updateTrip,

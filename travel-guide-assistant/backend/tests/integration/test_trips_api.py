@@ -112,3 +112,46 @@ async def test_review_does_not_save_and_serializes_dated_stop(monkeypatch):
         assert result.json()["stops"][0]["date"] == "2026-12-28"
         assert result.json()["issues"][0]["code"] == "closed"
         assert (await client.get("/api/trips")).json() == []
+
+
+@pytest.mark.asyncio
+async def test_first_save_retry_returns_the_same_trip_without_overwriting_it():
+    headers = {"Idempotency-Key": "e853e032cebc42e699ebc7e10756ca4c"}
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        first = await client.post("/api/trips", json=ITINERARY, headers=headers)
+        assert first.status_code == 201
+        retry = await client.post("/api/trips", json={**ITINERARY, "destination": "奈良"}, headers=headers)
+        assert retry.status_code == 201
+        assert retry.json() == first.json()
+        assert (await client.get("/api/trips")).json() == [first.json()]
+
+        independent = await client.post("/api/trips", json=ITINERARY, headers={
+            "Idempotency-Key": "32f4497b5f664ff2b86e4c4471e3b414"
+        })
+        assert independent.status_code == 201
+        assert independent.json()["id"] != first.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_invalid_first_save_key_does_not_create_a_trip():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/api/trips", json=ITINERARY, headers={"Idempotency-Key": "avoid-this"})
+        assert response.status_code == 422
+        assert (await client.get("/api/trips")).json() == []
+
+
+@pytest.mark.asyncio
+async def test_stale_update_cannot_overwrite_newer_saved_edits():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        original = (await client.post("/api/trips", json=ITINERARY)).json()
+        url = f"/api/trips/{original['id']}"
+        older_version = {"X-Trip-Updated-At": original["updated_at"]}
+        new_itinerary = {**ITINERARY, "destination": "大阪"}
+        newest = await client.put(url, headers=older_version, json=new_itinerary)
+        assert newest.status_code == 200
+        stale = await client.put(url, headers=older_version, json={**ITINERARY, "destination": "神户"})
+        assert stale.status_code == 409
+        assert (await client.get(url)).json() == newest.json()

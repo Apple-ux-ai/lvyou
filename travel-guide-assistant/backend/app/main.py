@@ -5,8 +5,10 @@ import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sse_starlette.sse import EventSourceResponse
@@ -15,7 +17,7 @@ from app.core.config import load_settings
 from app.core.rate_limit import ChatRateLimitGuard, ConcurrencyLimiter, get_client_key
 from app.models.schemas import ChatRequest, Itinerary, Trip
 from app.services.rag_chat import create_default_chat_service
-from app.services.trips import trip_store
+from app.services.trips import TripVersionConflict, trip_store
 from app.services.trip_checks import check_trip
 
 logger = logging.getLogger(__name__)
@@ -216,8 +218,11 @@ async def validate_index_on_startup() -> None:
 
 
 @app.post("/api/trips", response_model=Trip, status_code=201)
-async def create_trip(itinerary: Itinerary) -> Trip:
-    return trip_store.create(itinerary)
+async def create_trip(
+    itinerary: Itinerary,
+    idempotency_key: Annotated[str | None, Header(pattern=r"^[0-9a-f]{32}$")] = None,
+) -> Trip:
+    return trip_store.create(itinerary, idempotency_key=idempotency_key)
 
 
 @app.post("/api/trips/check")
@@ -239,8 +244,15 @@ async def get_trip(trip_id: str) -> Trip:
 
 
 @app.put("/api/trips/{trip_id}", response_model=Trip)
-async def update_trip(trip_id: str, itinerary: Itinerary) -> Trip:
-    trip = trip_store.update(trip_id, itinerary)
+async def update_trip(
+    trip_id: str,
+    itinerary: Itinerary,
+    x_trip_updated_at: Annotated[datetime | None, Header()] = None,
+) -> Trip:
+    try:
+        trip = trip_store.update(trip_id, itinerary, expected_updated_at=x_trip_updated_at)
+    except TripVersionConflict:
+        raise HTTPException(status_code=409, detail="Trip was updated elsewhere") from None
     if trip is None:
         raise HTTPException(status_code=404, detail="Trip not found")
     return trip

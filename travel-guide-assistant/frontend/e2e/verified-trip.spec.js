@@ -162,3 +162,35 @@ test("offers an outdoor alternative without changing a trip until accepted, then
   await page.reload();
   await expect(page.getByLabel("大阪城公园（天守阁外观） 到达时间")).toHaveValue("17:50");
 });
+
+test("an older tab cannot overwrite a newer save or lose its own edits", async ({ page, context, request }) => {
+  const response = await request.post("http://127.0.0.1:8000/api/trips", { data: {
+    destination: "大阪", days: 1, day_plans: [{ day: 1, title: "大阪",
+      stops: [{ name: "大阪城天守阁", visit_time: "17:45", category: "ticket" }]
+    }]
+  } });
+  expect(response.ok()).toBeTruthy();
+  const { id } = await response.json();
+  const oldTab = await context.newPage();
+  const url = "/pages/planner.html?tripId=" + id;
+  await Promise.all([page.goto(url), oldTab.goto(url)]);
+  const arrival = (tab) => tab.getByLabel("大阪城天守阁 到达时间");
+  const save = (tab) => tab.getByRole("button", { name: "更新行程", exact: true });
+  await expect(arrival(oldTab)).toHaveValue("17:45");
+  await arrival(page).fill("11:00");
+  await save(page).click();
+  await expect(page.getByText("行程已保存到个人中心")).toBeVisible();
+
+  await arrival(oldTab).fill("15:00");
+  await save(oldTab).click();
+  const alert = oldTab.getByRole("alert");
+  await expect(alert).toContainText("这份行程已在别处更新");
+  await expect(oldTab.getByText("当前修改尚未保存，请再次保存。")).toHaveCount(0);
+  await expect(arrival(oldTab)).toHaveValue("15:00");
+  const [latestTab] = await Promise.all([
+    context.waitForEvent("page"),
+    alert.getByRole("link", { name: "在新标签页查看最新版" }).click()
+  ]);
+  await expect(arrival(latestTab)).toHaveValue("11:00");
+  await expect(arrival(oldTab)).toHaveValue("15:00");
+});
