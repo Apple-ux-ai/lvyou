@@ -153,6 +153,10 @@
       );
     }
 
+    function ReorderIcon({ down = false }) {
+      return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={down ? "m6 9 6 6 6-6" : "m6 15 6-6 6 6"} /></svg>;
+    }
+
     function ActivityItem({ item, index, count, onDrop, onDragStart, onDelete, onEdit }) {
       const meta = CATEGORY_META[item.cat] || CATEGORY_META.ticket;
       return (
@@ -171,8 +175,8 @@
           </div>
           <div className="activity-budget">{item.budget == null ? "未估价" : "¥" + item.budget}</div>
           <div className="activity-reorder">
-            <button type="button" aria-label={item.text + " 上移"} disabled={index === 0} onClick={() => onDrop(index, index - 1)}>↑</button>
-            <button type="button" aria-label={item.text + " 下移"} disabled={index === count - 1} onClick={() => onDrop(index, index + 1)}>↓</button>
+            <button type="button" aria-label={item.text + " 上移"} disabled={index === 0} onClick={() => onDrop(index, index - 1)}><ReorderIcon /></button>
+            <button type="button" aria-label={item.text + " 下移"} disabled={index === count - 1} onClick={() => onDrop(index, index + 1)}><ReorderIcon down /></button>
           </div>
           <button className="activity-delete" onClick={() => onDelete(index)} aria-label="删除"><TrashIcon size={13} /></button>
         </div>
@@ -727,9 +731,14 @@
     .review-form input[type="number"]{width:10rem}
     .review-results a{text-decoration:underline}
     .stop-facts{display:block;color:var(--muted-foreground);font-size:.8rem}
-    .activity-reorder{display:flex;gap:.15rem}
-    .activity-reorder button{min-width:28px;min-height:32px}
-    .activity-reorder button:disabled{opacity:.35}
+    .activity-reorder{--reorder-surface:#eef2f8;--reorder-active:#e0ebfa;--reorder-hover:#d3e2f8;--reorder-pressed:#c5d9f5;--reorder-ink:#204d86;--reorder-disabled:#68798f;display:inline-flex;flex:0 0 auto;align-items:center;gap:2px;padding:2px;border-radius:999px;background:var(--reorder-surface)}
+    .dark .activity-reorder{--reorder-surface:#263143;--reorder-active:#324966;--reorder-hover:#3e587b;--reorder-pressed:#486589;--reorder-ink:#d6e5ff;--reorder-disabled:#9caec8}
+    .activity-reorder button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:var(--reorder-active);color:var(--reorder-ink);cursor:pointer;transition:background-color .15s ease}
+    .activity-reorder button:enabled:hover{background:var(--reorder-hover)}
+    .activity-reorder button:enabled:active{background:var(--reorder-pressed)}
+    .activity-reorder button:focus-visible{outline:2px solid var(--reorder-ink);outline-offset:1px}
+    .activity-reorder button:disabled{background:transparent;color:var(--reorder-disabled);cursor:default}
+    @media(prefers-reduced-motion:reduce){.activity-reorder button{transition:none}}
     .print-trip{display:none}
     @media(max-width:620px){.activity-item{flex-wrap:wrap}.activity-main{min-width:9rem}.review-panel{margin:.75rem}}
     @media print{
