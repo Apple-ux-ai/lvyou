@@ -546,10 +546,20 @@
       return (
         <div className="app">
           <Topbar onSave={handleSave} saving={saving} />
-          {saveError && <div className="page-state error" role="alert">
-            {saveError} {saveConflict && tripId &&
-              <a href={`planner.html?tripId=${encodeURIComponent(tripId)}`} target="_blank" rel="noopener">在新标签页查看最新版</a>}
-            <button className="ghost-btn" onClick={() => setSaveError("")}>知道了</button>
+          {saveError && <div className={`save-feedback${saveConflict ? " save-feedback-conflict" : ""}`} role="alert">
+            <span className="save-feedback-icon" aria-hidden="true"><AlertIcon size={18} /></span>
+            <div className="save-feedback-copy">
+              <strong>{saveConflict ? "这份行程已在别处更新" : "行程未保存"}</strong>
+              <p>{saveConflict ? "当前修改还在本页，请对照最新版再调整。" : saveError}</p>
+            </div>
+            <div className="save-feedback-actions">
+              {saveConflict && tripId &&
+                <a className="save-feedback-primary" href={`planner.html?tripId=${encodeURIComponent(tripId)}`} target="_blank" rel="noopener">
+                  在新标签页查看最新版
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17 17 7M7 7h10v10" /></svg>
+                </a>}
+              <button type="button" className="save-feedback-secondary" onClick={() => setSaveError("")}>知道了</button>
+            </div>
           </div>}
           {hasUnsavedChanges && !saving && !saveConflict && <p className="page-state" role="status">当前修改尚未保存，请再次保存。</p>}
           <PlannerHeader trip={trip} total={total} />
@@ -672,6 +682,22 @@
     /* Toast + Floating Save */
     .page-state{max-width:720px;margin:calc(var(--spacing)*8) auto;padding:calc(var(--spacing)*5);display:flex;align-items:center;justify-content:center;gap:calc(var(--spacing)*3);border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--muted-foreground);font-size:.9rem}
     .page-state.error{color:var(--chart-2);border-color:rgba(234,67,53,.35)}
+    .save-feedback{--notice-bg:#fff9f8;--notice-border:#efd5ce;--notice-icon-bg:#fbe8e3;--notice-icon-color:#8f3f2d;--notice-detail:#534949;--notice-action:#174b8f;--notice-action-text:#fff;--notice-action-hover:#123d76;width:min(720px,calc(100% - 32px));margin:calc(var(--spacing)*8) auto;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;border:1px solid var(--notice-border);border-radius:12px;background:var(--notice-bg);color:var(--foreground)}
+    .save-feedback-conflict{--notice-bg:#f5f8fd;--notice-border:#dce6f5;--notice-icon-bg:#e5eefb;--notice-icon-color:#174b8f;--notice-detail:#43536a}
+    .dark .save-feedback{--notice-bg:#261e21;--notice-border:#50373d;--notice-icon-bg:#402a32;--notice-icon-color:#ffb7a4;--notice-detail:#e0cbd0;--notice-action:#afcbfa;--notice-action-text:#162b49;--notice-action-hover:#c5d9ff}
+    .dark .save-feedback-conflict{--notice-bg:#182131;--notice-border:#344764;--notice-icon-bg:#243650;--notice-icon-color:#afcbfa;--notice-detail:#c3d0e4}
+    .save-feedback-icon{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--notice-icon-bg);color:var(--notice-icon-color)}
+    .save-feedback-copy strong{display:block;font-size:.91rem;line-height:1.4}
+    .save-feedback-copy p{margin-top:3px;font-size:.82rem;color:var(--notice-detail);overflow-wrap:anywhere}
+    .save-feedback-actions{display:flex;flex-wrap:wrap;gap:8px}
+    .save-feedback-actions :is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:7px 12px;border:1px solid transparent;border-radius:8px;font:inherit;font-size:.82rem;font-weight:600;line-height:1.4;text-decoration:none;cursor:pointer}
+    .save-feedback-actions .save-feedback-primary{color:var(--notice-action-text);background:var(--notice-action)}
+    .save-feedback-actions .save-feedback-primary:hover{background:var(--notice-action-hover)}
+    .save-feedback-actions .save-feedback-secondary{color:var(--notice-detail);background:var(--card);border-color:var(--notice-border)}
+    .save-feedback-actions .save-feedback-secondary:hover{background:var(--notice-icon-bg)}
+    .save-feedback-actions :is(a,button):focus-visible{outline:2px solid var(--notice-action);outline-offset:2px}
+    @media(max-width:660px){.save-feedback{grid-template-columns:auto minmax(0,1fr);align-items:start}.save-feedback-actions{grid-column:2}}
+
     .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:200;display:inline-flex;align-items:center;gap:.5rem;padding:calc(var(--spacing)*3) calc(var(--spacing)*5);border-radius:999px;background:var(--foreground);color:var(--background);font-size:.86rem;font-weight:600;box-shadow:0 4px 16px rgba(14,17,21,.15)}
     .toast svg{color:var(--chart-5)}
     .floating-save{position:fixed;right:24px;bottom:24px;z-index:200;display:inline-flex;align-items:center;gap:.45rem;padding:calc(var(--spacing)*3) calc(var(--spacing)*4.5);border:none;border-radius:999px;background:var(--primary);color:var(--primary-foreground);font-weight:600;font-size:.86rem;cursor:pointer;transition:opacity .2s}
