@@ -399,7 +399,7 @@
           <div className="dest-layout">
             <nav className="tab-nav">
               {tabLabels.map((t) => (
-                <button key={t.id} className={`tab-btn ${activeTab === t.id ? "active" : ""}`} onClick={() => setActiveTab(t.id)}>
+                <button key={t.id} aria-pressed={activeTab === t.id} className={`tab-btn ${activeTab === t.id ? "active" : ""}`} onClick={() => setActiveTab(t.id)}>
                   {t.icon} {t.label}
                 </button>
               ))}
@@ -534,7 +534,9 @@
     }
     @media (max-width:768px){
       .topbar{padding:0 calc(var(--spacing)*4)}
-      .hero{height:340px}
+      .hero{height:340px;background-color:#486387}
+      .tab-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
+      .tab-btn{flex-direction:column;justify-content:center;padding:8px 0;gap:4px;font-size:.82rem;min-height:48px}
       .hero-content{padding:calc(var(--spacing)*5)}
       .hero-title{font-size:1.6rem}
       .dest-layout{padding:calc(var(--spacing)*4) calc(var(--spacing)*4) calc(var(--spacing)*7)}

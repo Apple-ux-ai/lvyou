@@ -500,7 +500,7 @@
             <div className="profile-layout">
               <nav className="profile-tabs">
                 {tabs.map((t) => (
-                  <button key={t.id} className={`profile-tab ${activeTab === t.id ? "active" : ""}`} onClick={() => setActiveTab(t.id)}>
+                  <button key={t.id} className={`profile-tab ${activeTab === t.id ? "active" : ""}`} aria-pressed={activeTab === t.id} onClick={() => setActiveTab(t.id)}>
                     {t.icon} {t.label}
                   </button>
                 ))}
@@ -663,12 +663,28 @@
        .topbar{padding:0 calc(var(--spacing)*4)}
        .nav-links{display:none}
        .icon-btn.tm-nav-toggle{display:grid}
-       .hero-content{padding:calc(var(--spacing)*5) calc(var(--spacing)*4);gap:calc(var(--spacing)*3)}
+      .hero-content{padding:20px 16px;gap:12px}
+      .profile-avatar{width:56px;height:56px;flex-basis:56px;font-size:1.4rem}
+      .profile-info{min-width:0;overflow-wrap:anywhere}
+      .profile-info h1{font-size:1.15rem}
+      .profile-info p{font-size:.78rem}
+      .edit-btn{padding:8px 12px;min-height:44px}
       .profile-stats{display:none}
-      .profile-layout{grid-template-columns:1fr;padding:calc(var(--spacing)*4)}
-      .profile-tabs{position:static;flex-direction:row;overflow-x:auto;padding-bottom:calc(var(--spacing)*2)}
-      .profile-tab{white-space:nowrap}
-      .trips-grid{grid-template-columns:1fr}
+      .profile-layout{grid-template-columns:minmax(0,1fr);padding:8px 16px 24px;gap:20px}
+      .profile-tabs{position:static;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-bottom:1px solid var(--border)}
+      .profile-tab{padding:8px 0;white-space:nowrap;transition:color .2s;min-height:46px;justify-content:center;font-size:.86rem;border:none;border-radius:0;color:var(--foreground)}
+      .profile-tab.active{color:var(--primary);background:none;box-shadow:inset 0 -3px var(--primary)}
+      .profile-tab svg{display:none}
+      .trips-grid{grid-template-columns:minmax(0,1fr)}
+      .trip-head strong{font-size:1rem;overflow-wrap:anywhere}
+      .trip-meta{font-size:.8rem}
+      .status-pill.planning{background:#e1f6ee;color:#046751}
+      .tab-head .primary-btn{min-height:44px}
+    }
+    @media (max-width:359px){
+      .hero-content{gap:9px;padding:16px 12px}
+      .profile-avatar{width:50px;height:50px;flex-basis:50px}
+      .edit-btn{padding:8px;gap:4px}
     }
   </style>
 </body>

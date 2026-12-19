@@ -1,0 +1,442 @@
+/* Loaded only for phone and tablet screens. Printing uses the full itinerary. */
+:root {
+  --background: #f4f7fc;
+  --foreground: #152a46;
+  --primary: #1053bb;
+  --primary-soft: #eaf2ff;
+  --muted-foreground: #566b86;
+  --muted: #eaf0f7;
+  --border: #e1e9f3;
+  --input: #cedaea;
+  --balance: #087861;
+  --danger: #ba392a;
+  --gutter: clamp(12px, 4.1vw, 24px);
+  --panel-shadow: 0 3px 10px rgba(36, 68, 114, .04);
+}
+
+:root.dark {
+  --background: #0d1727;
+  --card: #19263b;
+  --foreground: #f0f5ff;
+  --primary: #96bdff;
+  --primary-soft: #223d64;
+  --primary-foreground: #0c2243;
+  --muted-foreground: #acbdd5;
+  --muted: #293950;
+  --border: #2c3c54;
+  --input: #465c78;
+  --balance: #6adfc4;
+  --danger: #ffa293;
+  --panel-shadow: none;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  font-variant-numeric: tabular-nums;
+}
+
+.planner-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding-block: 12px;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+.planner-scroll, .day-tabs {
+  scrollbar-width: none;
+}
+
+.planner-scroll::-webkit-scrollbar, .day-tabs::-webkit-scrollbar { display: none; }
+.mobile-only { display: inline; }
+.desktop-only, .save-btn, .planner-meta .meta-budget, .day-badge, .activity-grip, .day-tab-title { display: none; }
+button, .activity-clock, a { touch-action: manipulation; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+button:disabled { opacity: .55; }
+.topbar { border-bottom-color: transparent; }
+
+/* Keep the title clear of the artwork, even for a multi-line trip. */
+.planner-head {
+  --scenery: url("../assets/trip-landscape.svg");
+  --sky: #e9f4ff;
+  --mist: linear-gradient(to right, var(--sky) 25%, transparent 65%);
+  display: block;
+  position: relative;
+  isolation: isolate;
+  padding: 0 var(--gutter);
+  background: linear-gradient(var(--sky) calc(100% - 65px), var(--background) calc(100% - 38px));
+}
+
+.planner-head.kyoto { --scenery: url("../assets/trip-landscape.svg#kyoto"); }
+
+.planner-head::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 38px;
+  height: min(calc(100% - 38px), 166px);
+  background: linear-gradient(to top, var(--background), transparent 42px), var(--mist),
+    var(--scenery) right bottom / auto 100% no-repeat;
+}
+
+.dark .planner-head {
+  --sky: #14243b;
+  --mist: linear-gradient(100deg, var(--sky) 32%, rgba(20, 36, 59, .72) 53%, rgba(20, 36, 59, .18) 91%);
+}
+
+.planner-title-block {
+  display: grid;
+  align-content: center;
+  min-height: 108px;
+  padding: 18px 0 16px 2px;
+  width: max(67%, calc(100% - 168px));
+  overflow-wrap: anywhere;
+}
+
+.planner-title-block h1 {
+  font-size: clamp(1.31rem, 6.45vw, 1.75rem);
+  line-height: 1.35;
+  margin-bottom: 8px;
+  letter-spacing: -.025em;
+}
+
+.planner-meta { font-size: .8rem; gap: 6px 12px; color: #415d7d; align-items: center; }
+.dark .planner-meta { color: #d1e4ff; }
+.planner-meta span { gap: 4px; min-width: 0; }
+.planner-meta svg { flex: none; }
+.planner-meta .sample-tag {
+  display: inline-flex;
+  padding: 1px 7px;
+  color: #2d568a;
+  background: rgba(255, 255, 255, .76);
+  border: 1px solid #cbddf3;
+  border-radius: 6px;
+  font-size: .68rem;
+  font-weight: 600;
+}
+
+.planner-progress, .review-panel, .activity-card, .add-form, .budget-sidebar {
+  background: var(--card);
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  box-shadow: var(--panel-shadow);
+}
+
+.planner-progress {
+  max-width: none;
+  min-width: 0;
+  padding: 13px 15px 14px;
+  box-shadow: 0 5px 18px rgba(30, 72, 124, .08);
+}
+
+.progress-label { margin-bottom: 0; font-size: .76rem; }
+.progress-label span { display: grid; gap: 1px; flex: 1; text-align: center; overflow-wrap: anywhere; }
+.progress-label span + span { position: relative; }
+.progress-label span + span::before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  top: 6px;
+  bottom: 6px;
+  background: var(--border);
+}
+.progress-label strong {
+  font-size: clamp(.96rem, 4.6vw, 1.25rem);
+  font-weight: 700;
+  color: var(--foreground);
+  letter-spacing: -.025em;
+}
+.remaining strong { color: var(--balance); }
+.progress-label .over, .over strong { color: var(--danger); }
+.progress-track { height: 5px; margin-top: 10px; }
+.progress-fill { background: #3179e7; }
+.over-limit .progress-fill { background: var(--danger); }
+
+/* The disclosure and the quick check work independently. */
+.review-panel { margin: 12px var(--gutter) 16px; padding: 0; }
+.review-bar, .review-toggle, .review-toggle strong { display: flex; align-items: center; }
+.review-bar { padding: 7px 12px; gap: 6px; }
+.review-toggle {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  gap: 10px;
+  background: none;
+  border: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.review-toggle-label { display: grid; gap: 1px; }
+.review-toggle strong { gap: 4px; font-size: .94rem; }
+.review-toggle strong svg { color: var(--muted-foreground); }
+.review-toggle small { font-size: .74rem; color: var(--muted-foreground); }
+.review-icon { color: var(--primary); flex: none; }
+.check-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 13px;
+  background: var(--primary-soft);
+  border: none;
+  border-radius: 11px;
+  font-weight: 600;
+  font-size: .83rem;
+  color: var(--primary);
+  cursor: pointer;
+}
+.review-body { display: none; padding: 10px 0 14px; border-top: 1px solid var(--border); margin: 0 14px; }
+.review-body.expanded { display: block; }
+.review-body p, .review-results li { font-size: .82rem; line-height: 1.6; overflow-wrap: anywhere; }
+.review-body > p { color: var(--muted-foreground); }
+.review-body p[role="alert"] { color: var(--danger); }
+.review-body p[role="status"] { color: var(--primary); }
+.review-form { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 10px; }
+.review-form label { min-width: 0; font-size: .83rem; }
+.review-form label:last-of-type { grid-column: 1 / -1; }
+.form-input, .review-form input[type="number"], .form-row .form-input {
+  display: block;
+  font-size: 1rem;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding-inline: 9px;
+  border-radius: 10px;
+}
+.review-results, .review-alternative { background: var(--background); margin-top: 14px; border-radius: 10px; padding: 10px 14px; }
+.review-results ul { padding-left: 1rem; margin-top: 12px; }
+.review-results li { margin: 10px 0; }
+.review-body a { color: var(--primary); }
+.review-alternative .add-btn { min-height: 44px; color: var(--primary); }
+
+/* Seven days fit on a typical phone. Longer trips remain swipeable. */
+.day-tabs {
+  display: flex;
+  margin: 0 var(--gutter);
+  padding: 0;
+  gap: 2px;
+  border: none;
+  scroll-snap-type: x proximity;
+  border-radius: 12px;
+  background: var(--muted);
+}
+.day-tab {
+  flex: 1 0 44px;
+  padding: 0;
+  min-height: 44px;
+  justify-content: center;
+  border: none;
+  border-radius: 12px;
+  scroll-snap-align: start;
+  color: var(--muted-foreground);
+}
+.day-tab.active { background: var(--primary); color: var(--primary-foreground); }
+.day-tab .day-tab-num, .day-tab.active .day-tab-num {
+  color: inherit;
+  font: 700 .9rem var(--font-sans);
+  background: none;
+  padding: 0;
+}
+
+.planner-layout { grid-template-columns: minmax(0, 1fr); padding: 10px var(--gutter) 24px; gap: 22px; }
+.day-panel { gap: 8px; }
+.day-panel-head { flex-wrap: nowrap; gap: 6px; }
+.day-panel-head > div:first-child { min-width: 0; }
+.day-panel-head h2 { font-size: 1.11rem; line-height: 1.45; overflow-wrap: anywhere; }
+.day-panel-head .add-btn { flex: none; min-height: 44px; background: none; border: 0; color: var(--primary); padding: 0 2px; gap: 3px; font-size: .86rem; }
+.add-form { padding: 14px; gap: 10px; margin-bottom: 6px; }
+.form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-row .primary-btn { min-height: 44px; justify-content: center; }
+
+/* One continuous timeline, with a native time picker and an editable title. */
+.activity-list { gap: 12px; }
+.activity-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: auto;
+}
+.activity-item::before, .activity-item::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.activity-item:not(:last-child)::before {
+  width: 2px;
+  background: var(--input);
+  top: 24px;
+  bottom: -36px;
+  left: 58px;
+}
+.activity-item::after {
+  left: 54px;
+  top: 20px;
+  width: 6px;
+  height: 6px;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 4px var(--background);
+}
+.activity-clock {
+  display: grid;
+  place-items: center;
+  position: relative;
+  height: 50px;
+  font-size: .92rem;
+  font-weight: 700;
+  border-radius: 9px;
+  color: var(--primary);
+}
+.activity-clock span { display: block; }
+.activity-clock .activity-time {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  padding: 0;
+  cursor: pointer;
+}
+.activity-clock:focus-within { outline: 2px solid var(--ring); }
+.activity-clock input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; }
+@media (pointer: fine) {
+  .activity-clock .activity-time:focus-visible { opacity: 1; width: 148px; max-width: none; padding: 0 6px; z-index: 1; }
+  .activity-clock input:focus-visible::-webkit-calendar-picker-indicator { position: static; width: auto; height: auto; }
+}
+.activity-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: start;
+  row-gap: 8px;
+  padding: 0 0 12px 13px;
+  border-radius: 15px;
+}
+.activity-card:focus-within { border-color: var(--ring); }
+.activity-main { grid-template-columns: auto minmax(0, 1fr); gap: 1px 10px; }
+.activity-name { grid-column: 1 / -1; margin-top: 2px; }
+.activity-name::after, .activity-name .activity-text {
+  min-height: 44px;
+  height: auto;
+  line-height: 1.42;
+  width: 100%;
+  padding: 11px 0 7px;
+  border: 0;
+  background: transparent;
+  font-size: 1rem;
+  font-weight: 600;
+  font-family: inherit;
+  letter-spacing: -.015em;
+  word-break: keep-all;
+}
+.activity-text:focus { box-shadow: inset 0 -1px var(--ring); border-radius: 0; }
+.activity-more {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--muted-foreground);
+  background: none;
+  cursor: pointer;
+}
+.activity-more[aria-expanded="true"] { color: var(--primary); }
+.activity-cat { font-size: .74rem; padding: 2px 8px; color: var(--muted-foreground); background: var(--muted); }
+.cat-transport { color: #185dae; background: #eaf3ff; }
+.cat-stay { color: #6646ac; background: #f1ecff; }
+.cat-food { color: #a74b10; background: #fff1dd; }
+.cat-ticket { color: #04735e; background: #e1f6ee; }
+.dark .activity-cat { color: #d0dcf1; background: #293c59; }
+.activity-budget { grid-area: auto; font: 600 .85rem var(--font-sans); color: var(--muted-foreground); overflow-wrap: anywhere; }
+.activity-tools { display: none; grid-column: 1 / -1; padding: 7px 8px 0 0; border-top: 1px solid var(--border); }
+.activity-tools.open { display: flex; }
+.activity-reorder { display: contents; }
+.activity-tools span { display: inline; }
+.activity-reorder button, .activity-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 3px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 9px;
+  font-size: .82rem;
+  background: transparent;
+  color: var(--primary);
+  opacity: 1;
+}
+.activity-reorder button:disabled { opacity: .55; }
+.activity-delete { color: var(--danger); }
+.budget-sidebar { padding: 16px; gap: 12px; position: static; min-width: 0; }
+.sidebar-title { font-size: 1.05rem; }
+.budget-rows { max-height: none; }
+.budget-row-label, .budget-row-val { font: 500 .84rem var(--font-sans); }
+.budget-sum strong { color: var(--primary); }
+.sidebar-tip { font-size: .8rem; }
+
+/* Reserve space for the controls instead of covering itinerary entries. */
+.planner-actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+  background: var(--card);
+  padding: 10px max(var(--gutter), env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 20px rgba(20, 52, 98, .035);
+}
+.planner-actions button {
+  position: static;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  min-height: 48px;
+  font-size: .94rem;
+  font-weight: 600;
+  border-radius: 13px;
+  cursor: pointer;
+}
+.export-trip { background: var(--card); border: 1px solid var(--input); color: var(--foreground); }
+.page-state { flex-wrap: wrap; margin: 16px; }
+.page-state.unsaved {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  padding: 6px;
+  font-size: .78rem;
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+.save-feedback { flex: none; max-height: 30dvh; overflow: auto; margin: 8px auto; padding: 10px; gap: 8px; }
+.save-feedback-actions { grid-column: 1/-1; justify-content: flex-end; }
+.save-feedback-actions :is(a,button) { min-height: 44px; padding: 6px 8px; }
+.toast { width: max-content; max-width: 90%; bottom: calc(84px + env(safe-area-inset-bottom)); pointer-events: none; }
+
+@media (max-width: 359px) {
+  .day-tabs.week { gap: 0; }
+  .week .day-tab { flex-basis: 14.2857%; }
+  .review-bar { padding-inline: 10px; }
+  .review-icon { display: none; }
+  .planner-meta { gap: 5px 8px; }
+  .planner-actions { gap: 8px; }
+  .planner-actions button { gap: 5px; font-size: .88rem; }
+  .day-panel-head h2 { font-size: 1rem; }
+  .day-panel-head .add-btn { font-size: .8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill, .day-tab, .activity-item { transition: none; }
+}

@@ -39,6 +39,17 @@
     setTheme(saved === 'dark' ? 'dark' : 'light');
   }
 
+  if (window.document) {
+    // Resolve the saved theme before the header chooses its sun or moon icon.
+    initTheme();
+    document.addEventListener('error', function (event) {
+      var image = event.target;
+      if (image.tagName !== 'IMG' || !image.src.startsWith('https://images.unsplash.com/')) return;
+      var scene = /京都|关西/.test(image.alt) ? '#kyoto' : '';
+      image.src = '../assets/trip-landscape.svg' + scene;
+    }, true);
+  }
+
   /** 路由跳转 */
   function go(page, params) {
     var url = page;

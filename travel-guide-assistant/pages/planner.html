@@ -2,12 +2,9 @@
 <html lang="zh-CN" class="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>TravelMate — 行程规划器</title>
     <link rel="stylesheet" href="../shared/theme.css">
-
-
-
 </head>
 <body>
   <div id="root"></div>
@@ -22,14 +19,6 @@
     const { useState, useEffect } = React;
 
     /* ── SVG Icons ── */
-    function TravelMark() {
-      return <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none">
-        <path d="M19.25 9.6c0 4.42-4.2 8.35-6.25 10.08a1.53 1.53 0 0 1-2 0C8.95 17.95 4.75 14.02 4.75 9.6a7.25 7.25 0 0 1 14.5 0Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-        <path d="M9 13.25h3.7a1.55 1.55 0 0 0 0-3.1h-1.2a1.55 1.55 0 0 1 0-3.1H15" stroke="currentColor" strokeOpacity=".76" strokeWidth="1.5" strokeLinecap="round" />
-        <circle cx="9" cy="13.25" r="1.25" fill="currentColor" />
-        <circle cx="15" cy="7.05" r="1.25" fill="currentColor" />
-      </svg>;
-    }
     function SunIcon({ size = 18 }) { return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>; }
     function MoonIcon({ size = 18 }) { return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>; }
     function ClockIcon({ size = 14 }) { return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>; }
@@ -106,7 +95,7 @@
         <header className="topbar">
           <div className="topbar-left">
             <a className="brand" href="home.html">
-              <div className="brand-icon"><TravelMark /></div>
+              <div className="brand-icon route-mark" aria-hidden="true"></div>
               <span className="brand-text">TravelMate</span>
             </a>
             <a className="back-link" href="assistant.html"><ArrowLeftIcon size={14} /> 返回对话</a>
@@ -124,36 +113,54 @@
     function PlannerHeader({ trip, total }) {
       const hasBudget = trip.totalBudget != null;
       const overBudget = hasBudget && total > trip.totalBudget;
+      const balance = hasBudget ? Math.abs(trip.totalBudget - total) : null;
+      const percent = overBudget ? 100 : trip.totalBudget > 0 ? total / trip.totalBudget * 100 : 0;
+      const kyoto = /京都|关西/.test(trip.destination);
       return (
-        <div className="planner-head">
+        <div className={`planner-head${kyoto ? " kyoto" : ""}`}>
           <div className="planner-title-block">
             <h1>{trip.title}</h1>
             <div className="planner-meta">
               <span><MapPinIcon size={14} /> {trip.destination}</span>
               <span><ClockIcon size={14} /> {trip.days} 天</span>
-              <span><WalletIcon size={14} /> {hasBudget ? "预算 ¥" + trip.totalBudget.toLocaleString() : "未设置行程总预算"}</span>
+              <span className="meta-budget"><WalletIcon size={14} /> {hasBudget ? "预算 ¥" + trip.totalBudget.toLocaleString() : "未设置行程总预算"}</span>
+              {trip.isSample && <span className="sample-tag">示例</span>}
             </div>
           </div>
-          <div className="planner-progress">
+          <div className={`planner-progress${overBudget ? " over-limit" : ""}`}>
             <div className="progress-label">
-              <span>已填估算 ¥{total.toLocaleString()}</span>
-              <span className={overBudget ? "over" : ""}>{!hasBudget ? "" : overBudget ? "超支 ¥" + (total - trip.totalBudget).toLocaleString() : "剩余 ¥" + (trip.totalBudget - total).toLocaleString()}</span>
+              <span className="total-budget">总预算 <strong>{hasBudget ? "¥" + trip.totalBudget.toLocaleString() : "未设置"}</strong></span>
+              <span>已填估算 <strong>¥{total.toLocaleString()}</strong></span>
+              {hasBudget && <span className={overBudget ? "over" : "remaining"}>{overBudget ? "超支" : "剩余"} <strong>¥{balance.toLocaleString()}</strong></span>}
             </div>
-            <div className="progress-track">
-              <div className="progress-fill" style={{ width: Math.min(100, (trip.totalBudget > 0 ? (total / trip.totalBudget) * 100 : 0)) + "%" }}></div>
-            </div>
+            {hasBudget && <div className="progress-track">
+              <div className="progress-fill" style={{ width: percent + "%" }}></div>
+            </div>}
           </div>
         </div>
       );
     }
 
+    function shortDayTitle(title) {
+      return title.split(/\s+·\s+/).pop();
+    }
+
     function DayTabs({ trip, activeDay, onSelect }) {
+      const tabs = React.useRef(null);
+      useEffect(() => {
+        const list = tabs.current;
+        const tab = list.querySelector(".active");
+        if (!tab || list.scrollWidth <= list.clientWidth) return;
+        list.scrollLeft += tab.getBoundingClientRect().left - list.getBoundingClientRect().left
+          - (list.clientWidth - tab.offsetWidth) / 2;
+      }, [activeDay]);
       return (
-        <div className="day-tabs">
+        <div className={trip.dayPlans.length === 7 ? "day-tabs week" : "day-tabs"} role="group" aria-label="选择行程天数" ref={tabs}>
           {trip.dayPlans.map((d) => (
-            <button key={d.day} className={`day-tab ${activeDay === d.day ? "active" : ""}`} onClick={() => onSelect(d.day)}>
+            <button key={d.day} className={`day-tab ${activeDay === d.day ? "active" : ""}`} aria-pressed={activeDay === d.day}
+              aria-label={`D${d.day} ${d.title}`} onClick={() => onSelect(d.day)}>
               <span className="day-tab-num">D{d.day}</span>
-              <span className="day-tab-title">{d.title.split(" ").slice(1).join(" ") || d.title}</span>
+              <span className="day-tab-title">{shortDayTitle(d.title)}</span>
             </button>
           ))}
         </div>
@@ -165,7 +172,17 @@
     }
 
     function ActivityItem({ item, index, count, onDrop, onDragStart, onDelete, onEdit }) {
-      const meta = CATEGORY_META[item.cat] || CATEGORY_META.ticket;
+      const meta = CATEGORY_META[item.cat] || CATEGORY_META.other;
+      const [open, setOpen] = useState(false);
+      const trigger = React.useRef(null);
+      const actionsId = React.useId();
+      const move = (to) => {
+        if (open) {
+          setOpen(false);
+          trigger.current.focus();
+        }
+        onDrop(index, to);
+      };
       return (
         <div
           className="activity-item"
@@ -175,17 +192,36 @@
           onDrop={(e) => { e.preventDefault(); const from = parseInt(e.dataTransfer.getData("text/plain"), 10); if (!isNaN(from)) onDrop(from, index); }}
         >
           <div className="activity-grip"><GripIcon size={13} /></div>
-          <input className="form-input activity-time" aria-label={item.text + " 到达时间"} type="time" value={item.time || ""} onChange={(e) => onEdit(index, { time: e.target.value })} />
-          <div className="activity-main">
-            <input className="form-input activity-text" aria-label="活动名称" maxLength={500} value={item.text} onChange={(e) => onEdit(index, { text: e.target.value })} />
-            <span className="activity-cat" style={{ background: meta.color + "1a", color: meta.color }}>{meta.icon} {meta.label}</span>
+          <label className="activity-clock">
+            <span aria-hidden="true">{item.time || "设时间"}</span>
+            <input className="form-input activity-time" aria-label={item.text + " 到达时间"} type="time" value={item.time || ""} onChange={(e) => onEdit(index, { time: e.target.value })} />
+          </label>
+          <div className="activity-card" onKeyDown={(event) => {
+            if (open && event.key === "Escape") {
+              setOpen(false);
+              trigger.current.focus();
+            }
+          }}>
+            <div className="activity-main">
+              <div className="activity-name" data-value={item.text}>
+                <textarea className="form-input activity-text" rows="1" aria-label="活动名称" placeholder="填写活动名称" maxLength={500}
+                  value={item.text} onChange={(e) => onEdit(index, { text: e.target.value })} />
+              </div>
+              <span className={`activity-cat cat-${item.cat}`} style={{ "--cat-color": meta.color }}>{meta.icon} {meta.label}</span>
+              <div className="activity-budget">{item.budget == null ? "未估价" : "¥" + item.budget.toLocaleString()}</div>
+            </div>
+            <button type="button" className="activity-more" aria-label={item.text + " 更多操作"} ref={trigger}
+              aria-expanded={open} aria-controls={actionsId} onClick={() => setOpen(!open)}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+            </button>
+            <div id={actionsId} className={`activity-tools${open ? " open" : ""}`}>
+              <div className="activity-reorder">
+                <button type="button" aria-label={item.text + " 上移"} disabled={index === 0} onClick={() => move(index - 1)}><ReorderIcon /><span>上移</span></button>
+                <button type="button" aria-label={item.text + " 下移"} disabled={index === count - 1} onClick={() => move(index + 1)}><ReorderIcon down /><span>下移</span></button>
+              </div>
+              <button type="button" className="activity-delete" onClick={() => onDelete(index)} aria-label="删除"><TrashIcon /><span>删除</span></button>
+            </div>
           </div>
-          <div className="activity-budget">{item.budget == null ? "未估价" : "¥" + item.budget}</div>
-          <div className="activity-reorder">
-            <button type="button" aria-label={item.text + " 上移"} disabled={index === 0} onClick={() => onDrop(index, index - 1)}><ReorderIcon /></button>
-            <button type="button" aria-label={item.text + " 下移"} disabled={index === count - 1} onClick={() => onDrop(index, index + 1)}><ReorderIcon down /></button>
-          </div>
-          <button className="activity-delete" onClick={() => onDelete(index)} aria-label="删除"><TrashIcon size={13} /></button>
         </div>
       );
     }
@@ -201,7 +237,7 @@
       const submitAdd = () => {
         if (!text.trim()) return;
         onAdd(day.day, { time, text: text.trim(), cat, budget: budget === "" ? null : Math.max(0, Number(budget)) });
-        setText(""); setBudget(""); setShowForm(false);
+        setText(""); setTime(""); setBudget(""); setShowForm(false);
       };
 
       return (
@@ -211,7 +247,7 @@
               <span className="day-badge">D{day.day}</span>
               <h2>{day.title}</h2>
             </div>
-            <button className="add-btn" onClick={() => setShowForm(!showForm)}><PlusIcon size={13} /> 添加安排</button>
+            <button className="add-btn" aria-expanded={showForm} onClick={() => setShowForm(!showForm)}><PlusIcon size={16} /> {showForm ? "取消添加" : "添加安排"}</button>
           </div>
 
           {showForm && (
@@ -227,7 +263,7 @@
                   <option value="transport">交通</option>
                 </select>
                 <input className="form-input" type="number" min="0" aria-label="活动预算" placeholder="预算 ¥" value={budget} onChange={(e) => setBudget(e.target.value)} />
-                <button className="primary-btn" onClick={submitAdd}><CheckIcon size={13} /> 添加</button>
+                <button className="primary-btn" disabled={!text.trim()} onClick={submitAdd}><CheckIcon size={13} /> 添加</button>
               </div>
             </div>
           )}
@@ -261,7 +297,7 @@
               <div key={r.day} className="budget-row">
                 <div className="budget-row-label">
                   <span className="mini-day">D{r.day}</span>
-                  <span>{r.title.split(" ").slice(1).join(" ") || r.title}</span>
+                  <span>{shortDayTitle(r.title)}</span>
                 </div>
                 <span className="budget-row-val">¥{r.sum.toLocaleString()}</span>
               </div>
@@ -273,7 +309,7 @@
           </div>
           <div className="sidebar-tip">
             <AlertIcon size={14} />
-            <p>可用上下按钮或拖拽调整当天顺序。行程估算与官方日元门票分开显示。</p>
+            <p>点击时间或名称可直接编辑。<span className="desktop-only">用上下按钮或拖拽调整当天顺序。</span><span className="mobile-only">点「···」可调整顺序或删除。</span>行程估算与官方日元门票分开显示。</p>
           </div>
         </aside>
       );
@@ -303,17 +339,19 @@
 
     function TripReview({ trip, onChange, onReplace, payload, reviewKey, current, stale, setReview }) {
       const [pending, setPending] = useState(false);
+      const [expanded, setExpanded] = useState(false);
       const [error, setError] = useState("");
       const check = (planPayload, key) => {
         setPending(true); setError(""); setReview(null);
         window.TravelMate.api.checkTrip(planPayload, (data) => {
           setReview({ key, data }); setPending(false);
         }, () => {
-          setError("暂时无法核验。请确认本地后端已启动，再试一次。"); setPending(false);
+          setError("暂时无法核验，请检查网络后重试。"); setPending(false);
         });
       };
       const run = (event) => {
         event.preventDefault();
+        setExpanded(true);
         if (trip.dayPlans.some((day) => day.items.some((item) => !item.text.trim()))) {
           setError("请填写活动名称，或删除空白活动后再检查。");
           return;
@@ -325,30 +363,49 @@
         const next = onReplace(stop);
         if (next) check(next, JSON.stringify(next));
       };
+      const details = [trip.startDate, trip.adultCount && trip.adultCount + " 位成人"].filter(Boolean);
+      const summary = stale ? "行程已改动，请重新检查" : current ? "查看核验结果"
+        : error ? "核验未完成" : details.join(" · ") || "设置日期、人数和门票预算";
       return <section className="review-panel" aria-label="行程核验">
-        <h2>出发前检查</h2>
-        {trip.isSample && <p>这是关西示例行程；示例价格和时间不是实时信息。</p>}
-        <p>按景点当地时间填日期和到达时间。目前支持大阪城天守阁、金阁寺，以及单独标记的天守阁外观路线；不保证临时开放或有票。</p>
-        <form onSubmit={run} className="review-form">
-          <label>出发日期 <input className="form-input" type="date" value={trip.startDate || ""} onChange={(e) => onChange({ startDate: e.target.value })} /></label>
-          <label>成人数 <input className="form-input" type="number" min="1" max="99" value={trip.adultCount ?? ""} onChange={(e) => onChange({ adultCount: e.target.value })} /></label>
-          <label>全团门票预算（日元） <input className="form-input" type="number" min="0" max="100000000" value={trip.attractionCap ?? ""} onChange={(e) => onChange({ attractionCap: e.target.value })} /></label>
-          <button className="primary-btn" type="submit" disabled={pending}>{pending ? "检查中…" : "检查行程"}</button>
-          <button className="add-btn" type="button" onClick={() => window.print()}>打印全部行程 / 存 PDF</button>
-        </form>
-        {error && <p role="alert">{error}</p>}
-        {stale && <p role="status">行程已改动，请重新检查。</p>}
-        {current && <div role="status" className="review-results">
-          <ReviewSummary result={current} />
-          {current.issues.length > 0 && <ul>{current.issues.map((issue, i) => <li key={i}>{issue.day ? "第 " + issue.day + " 天 · " + issue.name + "：" : ""}{REVIEW_ISSUES[issue.code]}</li>)}</ul>}
-          <ul>{current.stops.map((stop, i) => <li key={i}>第 {stop.day} 天{stop.date && "（" + stop.date + "）"} · {stop.name}：<StopCheck stop={stop} showMap /></li>)}</ul>
-        </div>}
-        {current?.stops.filter((stop) => stop.alternative).map((stop) => <div key={stop.day + ":" + stop.index} className="review-alternative">
-          <p><strong>第 {stop.day} 天 · {stop.visit_time} 的户外备选：{stop.alternative.name}</strong></p>
-          <p><OutdoorDetails stop={stop.alternative} /></p>
-          <p>保留原定到达时间，未核算前后路程；替换后请保存行程。</p>
-          <button type="button" className="add-btn" onClick={() => useAlternative(stop)}>换成户外备选</button>
-        </div>)}
+        <div className="review-bar">
+          <button type="button" className="review-toggle" aria-expanded={expanded} aria-controls="review-details"
+            onClick={() => setExpanded(!expanded)}>
+            <svg className="review-icon" width="21" height="21" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="8" y="2" width="8" height="5" rx="2"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 14l2.5 2.5L16 11"/>
+            </svg>
+            <span className="review-toggle-label">
+              <strong>出发前检查 <ReorderIcon down={!expanded} /></strong>
+              <small>{expanded ? "收起详情" : summary}</small>
+            </span>
+          </button>
+          <button type="submit" className="check-btn" form="trip-review-form" disabled={pending}
+            onClick={() => setExpanded(true)}>{pending ? "检查中…" : "检查行程"}</button>
+        </div>
+        <div id="review-details" className={expanded ? "review-body expanded" : "review-body"}>
+          <h2 className="desktop-only">出发前检查</h2>
+          {trip.isSample && <p>关西示例行程，价格和时间仅供参考。</p>}
+          <p>请按景点当地时间填写。可核验大阪城天守阁、金阁寺和单独标记的天守阁外观路线。实际开放与余票以现场为准。</p>
+          <form id="trip-review-form" onSubmit={run} className="review-form" onInvalidCapture={() => setExpanded(true)}>
+            <label>出发日期 <input className="form-input" type="date" value={trip.startDate || ""} onChange={(e) => onChange({ startDate: e.target.value })} /></label>
+            <label>成人数 <input className="form-input" type="number" inputMode="numeric" min="1" max="99" value={trip.adultCount ?? ""} onChange={(e) => onChange({ adultCount: e.target.value })} /></label>
+            <label>全团门票预算（日元） <input className="form-input" type="number" inputMode="numeric" min="0" max="100000000" value={trip.attractionCap ?? ""} onChange={(e) => onChange({ attractionCap: e.target.value })} /></label>
+            <button className="primary-btn desktop-only" type="submit" disabled={pending}>{pending ? "检查中…" : "检查行程"}</button>
+            <button className="add-btn desktop-only" type="button" onClick={() => window.print()}>打印全部行程 / 存 PDF</button>
+          </form>
+          {error && <p role="alert">{error}</p>}
+          {stale && <p role="status">行程已改动，请重新检查。</p>}
+          {current && <div role="status" className="review-results">
+            <ReviewSummary result={current} />
+            {current.issues.length > 0 && <ul>{current.issues.map((issue, i) => <li key={i}>{issue.day ? "第 " + issue.day + " 天 · " + issue.name + "：" : ""}{REVIEW_ISSUES[issue.code]}</li>)}</ul>}
+            <ul>{current.stops.map((stop, i) => <li key={i}>第 {stop.day} 天{stop.date && "（" + stop.date + "）"} · {stop.name}：<StopCheck stop={stop} showMap /></li>)}</ul>
+          </div>}
+          {current?.stops.filter((stop) => stop.alternative).map((stop) => <div key={stop.day + ":" + stop.index} className="review-alternative">
+            <p><strong>第 {stop.day} 天 · {stop.visit_time} 的户外备选：{stop.alternative.name}</strong></p>
+            <p><OutdoorDetails stop={stop.alternative} /></p>
+            <p>保留原定到达时间，未核算前后路程；替换后请保存行程。</p>
+            <button type="button" className="add-btn" onClick={() => useAlternative(stop)}>换成户外备选</button>
+          </div>)}
+        </div>
       </section>;
     }
 
@@ -572,29 +629,42 @@
               <button type="button" className="save-feedback-secondary" onClick={() => setSaveError("")}>知道了</button>
             </div>
           </div>}
-          {hasUnsavedChanges && !saving && !saveConflict && <p className="page-state" role="status">当前修改尚未保存，请再次保存。</p>}
-          <PlannerHeader trip={trip} total={total} />
-          <TripReview trip={trip} onChange={(patch) => setTrip((prev) => ({ ...prev, ...patch }))}
-            onReplace={replaceWithAlternative} payload={payload} reviewKey={reviewKey} current={current} stale={stale} setReview={setReview} />
-          <PrintableTrip trip={trip} current={current} stale={stale} />
-          <DayTabs trip={trip} activeDay={activeDay} onSelect={setActiveDay} />
-          <div className="planner-layout">
-            <main className="planner-main">
-              {trip.dayPlans.length > 0 ? <DayPanel
-                key={activeDay}
-                trip={trip}
-                activeDay={activeDay}
-                onDrop={(from, to) => moveItem(activeDay, from, to)}
-                onDragStart={() => {}}
-                onDelete={(i) => deleteItem(activeDay, i)}
-                onAdd={addItem}
-                onEdit={(i, patch) => editItem(activeDay, i, patch)}
-              /> : <p>这份行程还没有逐日安排。请返回助手生成一份新的行程。</p>}
-            </main>
-            <BudgetSidebar trip={trip} />
+          {hasUnsavedChanges && !saving && !saveError && !saveConflict && <p className="page-state unsaved" role="status">当前修改尚未保存，请再次保存。</p>}
+          <div className="planner-scroll">
+            <PlannerHeader trip={trip} total={total} />
+            <TripReview trip={trip} onChange={(patch) => setTrip((prev) => ({ ...prev, ...patch }))}
+              onReplace={replaceWithAlternative} payload={payload} reviewKey={reviewKey} current={current} stale={stale} setReview={setReview} />
+            <DayTabs trip={trip} activeDay={activeDay} onSelect={setActiveDay} />
+            <div className="planner-layout">
+              <main className="planner-main">
+                {trip.dayPlans.length > 0 ? <DayPanel
+                  key={activeDay}
+                  trip={trip}
+                  activeDay={activeDay}
+                  onDrop={(from, to) => moveItem(activeDay, from, to)}
+                  onDragStart={() => {}}
+                  onDelete={(i) => deleteItem(activeDay, i)}
+                  onAdd={addItem}
+                  onEdit={(i, patch) => editItem(activeDay, i, patch)}
+                /> : <p>这份行程还没有逐日安排。请返回助手生成一份新的行程。</p>}
+              </main>
+              <BudgetSidebar trip={trip} />
+            </div>
           </div>
+          <PrintableTrip trip={trip} current={current} stale={stale} />
           {saveNotice?.key === reviewKey && <div className="toast" role="status"><CheckIcon size={14} /> 行程已保存到个人中心</div>}
-          <button className="floating-save" onClick={handleSave} disabled={saving}><SaveIcon size={15} /> {saving ? "保存中..." : tripId ? "更新行程" : "保存"}</button>
+          <div className="planner-actions">
+            <button type="button" className="export-trip" aria-label="打印全部行程 / 存 PDF" onClick={() => window.print()}>
+              <svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M17.5 11.5h.5"/><path d="M6 14h12v7H6z"/>
+              </svg>
+              导出 PDF
+            </button>
+            <button type="button" className="floating-save" onClick={handleSave} disabled={saving}>
+              <SaveIcon size={17} />
+              {saving ? "保存中…" : tripId ? "更新行程" : <><span className="desktop-only">保存</span><span className="mobile-only">保存行程</span></>}
+            </button>
+          </div>
         </div>
       );
     }
@@ -604,7 +674,11 @@
   <style>
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:var(--font-sans);background:var(--background);color:var(--foreground);letter-spacing:var(--tracking-normal);line-height:1.55}
-    button,input,select{font:inherit}
+    button,input,select,textarea{font:inherit}
+    .mobile-only,.export-trip,.activity-more,.activity-tools span,.activity-clock span,.review-bar,.total-budget,.planner-meta .sample-tag{display:none}
+    .activity-card,.activity-tools{display:contents}
+    .activity-clock{flex:0 0 auto}
+    .progress-label strong{font-weight:inherit}
 
     /* Topbar */
     .topbar{position:sticky;top:0;z-index:100;height:64px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:calc(var(--spacing)*4);padding:0 calc(var(--spacing)*8);background:var(--background);backdrop-filter:blur(8px)}
@@ -664,8 +738,13 @@
     .activity-item:active{cursor:grabbing}
     .activity-grip{color:var(--muted-foreground);flex:0 0 auto;opacity:.5}
     .activity-time{flex:0 0 auto;font-family:var(--font-mono);font-size:.8rem;color:var(--muted-foreground);width:9rem;max-width:100%}
-    .activity-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.25rem}
-    .activity-text{font-size:.88rem}
+    .activity-main{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .75rem;align-items:center}
+    .activity-name{display:grid;min-width:0}
+    .activity-name::after,.activity-text{grid-area:1/1;width:100%;min-width:0;height:auto;min-height:36px;line-height:1.45;padding:7px .7rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem}
+    .activity-name::after{box-sizing:border-box;content:attr(data-value) " ";visibility:hidden;border:1px solid transparent}
+    .activity-text{resize:none;overflow:hidden}
+    .activity-budget{grid-row:1/3;grid-column:2}
+    .activity-cat{color:var(--cat-color)}
     .activity-cat{display:inline-flex;align-items:center;gap:.3rem;width:max-content;padding:.18rem .55rem;border-radius:999px;font-size:.7rem;font-weight:600}
     .activity-budget{flex:0 0 auto;font-family:var(--font-mono);font-size:.8rem;color:var(--foreground)}
     .activity-delete{flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;border:none;border-radius:var(--radius);background:transparent;color:var(--muted-foreground);cursor:pointer;transition:all .2s;opacity:0}
@@ -720,16 +799,7 @@
       .planner-layout{grid-template-columns:1fr;padding-left:calc(var(--spacing)*5);padding-right:calc(var(--spacing)*5)}
       .budget-sidebar{position:static}
     }
-    @media (max-width:768px){
-      .topbar{padding:0 calc(var(--spacing)*4)}
-      .back-link{display:none}
-      .planner-head{padding:calc(var(--spacing)*5) calc(var(--spacing)*4) calc(var(--spacing)*3)}
-      .day-tabs{padding:0 calc(var(--spacing)*4)}
-      .planner-layout{padding:calc(var(--spacing)*4)}
-      .activity-item{flex-wrap:wrap}
-      .activity-delete{opacity:1}
-    }
-      .review-panel{margin:1rem auto;padding:1rem;border:1px solid var(--border);border-radius:var(--radius);max-width:1200px}
+    .review-panel{margin:1rem auto;padding:1rem;border:1px solid var(--border);border-radius:var(--radius);max-width:1200px}
     .review-alternative{margin-top:.8rem;padding:.65rem .8rem;border:1px solid var(--border);border-radius:var(--radius)}
     .review-panel h2{font-size:1.1rem;margin:0 0 .45rem}
     .review-panel p,.review-results li{font-size:.875rem;margin:.35rem 0}
@@ -747,7 +817,6 @@
     .activity-reorder button:disabled{background:transparent;color:var(--reorder-disabled);cursor:default}
     @media(prefers-reduced-motion:reduce){.activity-reorder button{transition:none}}
     .print-trip{display:none}
-    @media(max-width:620px){.activity-item{flex-wrap:wrap}.activity-main{min-width:9rem}.review-panel{margin:.75rem}}
     @media print{
       @page{margin:14mm}
       .app > :not(.print-trip){display:none!important}
@@ -757,5 +826,6 @@
       html,body,.app{background:#fff!important;color:#000!important;overflow:visible!important}
     }
   </style>
+  <link rel="stylesheet" href="../shared/planner-mobile.css" media="screen and (max-width: 768px)">
 </body>
 </html>
