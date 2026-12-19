@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: travelmate-api
+    runtime: python
+    repo: https://github.com/Apple-ux-ai/lvyou
+    branch: main
+    rootDir: travel-guide-assistant/backend
+    region: virginia
+    plan: free
+    buildCommand: pip install -r requirements.txt && python scripts/ingest.py --reset
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    autoDeployTrigger: commit
