@@ -40,7 +40,6 @@
 
     function Topbar() {
       const [theme, setTheme] = useState(() => document.documentElement.classList.contains("dark") ? "dark" : "light");
-      const [mobileOpen, setMobileOpen] = useState(false);
       const toggleTheme = () => setTheme(window.TravelMate.utils.toggleTheme());
       const nav = [
         ["首页", "home.html"],
@@ -56,10 +55,8 @@
           </div>
           <div className="topbar-right">
             <button className="icon-btn" title="切换主题" aria-label="切换主题" onClick={toggleTheme}>{theme === "dark" ? <SunIcon /> : <MoonIcon />}</button>
-            <button className="icon-btn menu-btn" title="打开菜单" aria-label="打开菜单" onClick={() => setMobileOpen(!mobileOpen)}><Icon><path d="M4 6h16M4 12h16M4 18h16" /></Icon></button>
             <div className="avatar">旅</div>
           </div>
-          {mobileOpen && <nav className="mobile-nav">{nav.map(([label, href]) => <a key={href} className={`mobile-nav-link ${href === "community.html" ? "active" : ""}`} href={href}>{label}</a>)}</nav>}
         </header>
       );
     }
@@ -142,8 +139,6 @@
     .nav-link.active{color:var(--foreground);font-weight:600}
     .avatar,.author-avatar{display:grid;place-items:center;border-radius:50%;background:var(--primary);color:var(--primary-foreground);font-weight:700}
     .avatar{width:36px;height:36px;font-size:.82rem}
-    .menu-btn{display:none}
-    .mobile-nav{display:none}
     .community-layout{max-width:1200px;margin:0 auto;padding:calc(var(--spacing)*10) calc(var(--spacing)*8) calc(var(--spacing)*14)}
     .community-head{display:flex;align-items:flex-end;justify-content:space-between;gap:calc(var(--spacing)*6);padding-bottom:calc(var(--spacing)*8);border-bottom:1px solid var(--border)}
     .eyebrow,.side-kicker{font-size:.72rem;letter-spacing:.1em;color:var(--primary);font-weight:700}
@@ -198,7 +193,7 @@
     .empty-feed h2{font-size:1.05rem;color:var(--foreground)}
     .empty-feed p{font-size:.84rem}
     @media (max-width:900px){.community-content{grid-template-columns:1fr}.community-sidebar{display:grid;grid-template-columns:1fr 1fr}.community-layout{padding-left:calc(var(--spacing)*5);padding-right:calc(var(--spacing)*5)}}
-    @media (max-width:680px){.topbar{padding:0 calc(var(--spacing)*4);flex-wrap:wrap}.nav-links{display:none}.menu-btn{display:grid}.mobile-nav{display:flex;flex-direction:column;width:100%;padding:calc(var(--spacing)*3) 0 calc(var(--spacing)*4)}.mobile-nav-link{padding:calc(var(--spacing)*3);border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--muted-foreground);text-decoration:none;margin-bottom:calc(var(--spacing)*2)}.mobile-nav-link.active{color:var(--primary);border-color:var(--ring)}.community-layout{padding:calc(var(--spacing)*7) calc(var(--spacing)*4) calc(var(--spacing)*10)}.community-head{align-items:flex-start;flex-direction:column;padding-bottom:calc(var(--spacing)*6)}.community-head h1{font-size:1.65rem}.community-head .primary-btn{width:100%}.community-content{padding-top:calc(var(--spacing)*5)}.feed-toolbar{align-items:stretch;flex-direction:column}.community-search{width:100%}.filter-tabs{overflow-x:auto}.community-sidebar{display:flex}.post-card{padding:calc(var(--spacing)*4)}.post-footer{align-items:flex-start;flex-direction:column}.post-actions{width:100%;justify-content:space-between}}
+    @media (max-width:680px){.topbar{padding:0 calc(var(--spacing)*4);flex-wrap:wrap}.nav-links{display:none}.community-layout{padding:calc(var(--spacing)*7) calc(var(--spacing)*4) calc(var(--spacing)*10)}.community-head{align-items:flex-start;flex-direction:column;padding-bottom:calc(var(--spacing)*6)}.community-head h1{font-size:1.65rem}.community-head .primary-btn{width:100%}.community-content{padding-top:calc(var(--spacing)*5)}.feed-toolbar{align-items:stretch;flex-direction:column}.community-search{width:100%}.filter-tabs{overflow-x:auto}.community-sidebar{display:flex}.post-card{padding:calc(var(--spacing)*4)}.post-footer{align-items:flex-start;flex-direction:column}.post-actions{width:100%;justify-content:space-between}}
   </style>
 </body>
 </html>
