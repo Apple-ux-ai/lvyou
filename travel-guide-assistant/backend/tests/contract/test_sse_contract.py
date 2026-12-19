@@ -8,9 +8,10 @@
 import json
 
 import pytest
-from httpx import AsyncClient, ASGITransport
+from httpx import AsyncClient, ASGITransport, MockTransport, Response
 
 from app import main
+from app.services.rag_chat import ConversationStore, DeepSeekLLMAdapter, RAGChatService
 
 app = main.app
 
@@ -80,3 +81,46 @@ async def test_sse_done_event_carries_runtime_metrics():
     assert metrics["retrieval_ms"] >= 0
     assert metrics["llm_ms"] >= 0
     assert isinstance(metrics["source_ids"], list)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("planning", [False, True], ids=["chat", "itinerary"])
+async def test_missing_deepseek_done_is_an_interruption(monkeypatch, planning):
+    raw = (
+        '{"destination":"Kyoto","days":2,"total_budget":1200,'
+        '"day_plans":[{"day":1,"title":"Arrival","activities":["Check in"]}],'
+        '"tips":["Book ahead"]}'
+        if planning else "这段回答还没结束"
+    )
+    responses = iter([raw, "下一问可以正常回答"])
+
+    def mock_provider(request):
+        delta = next(responses)
+        event = json.dumps({"choices": [{"delta": {"content": delta}}]})
+        terminal = "" if delta == raw else "data: [DONE]\n\n"
+        return Response(200, text=f"data: {event}\n\n{terminal}")
+
+    class EmptyRetriever:
+        def search(self, *args, **kwargs):
+            return []
+
+    sessions = ConversationStore()
+    llm = DeepSeekLLMAdapter(api_key="test-key", transport=MockTransport(mock_provider))
+    service = RAGChatService(retriever=EmptyRetriever(), llm=llm, sessions=sessions)
+    monkeypatch.setattr(main, "_chat_service", service)
+    session_id = "upstream-stream-test"
+    events = await collect_events({
+        "message": "帮我规划京都2天行程" if planning else "京都交通",
+        "session_id": session_id,
+    })
+
+    expected = ["error"] if planning else ["message", "error"]
+    assert [event for event, _ in events] == expected
+    assert events[-1][1]["code"] == "llm_stream_error"
+    if not planning:
+        assert events[0][1]["text"] == raw
+    assert sessions.context_for(session_id, [])[0] == []
+
+    retry = await collect_events({"message": "下一问", "session_id": session_id})
+    assert [event for event, _ in retry] == ["message", "done"]
+    assert retry[0][1]["text"] == "下一问可以正常回答"

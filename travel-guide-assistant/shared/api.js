@@ -7,6 +7,7 @@
 
   function chatStream(message, handlers, history, sessionId) {
     var h = handlers || {};
+    var terminalReceived = false;
     var body = {
       message: message,
       history: history || [],
@@ -45,7 +46,7 @@
         var eventName = null;
 
         function consumeLine(line) {
-          if (line.startsWith(':')) return;
+          if (terminalReceived || line.startsWith(':')) return;
           if (line.startsWith('event:')) {
             eventName = line.slice(6).trim();
           } else if (line.startsWith('data:')) {
@@ -54,6 +55,7 @@
               eventName = null;
               return;
             }
+            terminalReceived = eventName === 'done' || eventName === 'error';
             dispatch(eventName, payload, h);
             eventName = null;
           }
@@ -64,6 +66,12 @@
             if (result.done) {
               buffer += decoder.decode();
               if (buffer) consumeLine(buffer);
+              if (!terminalReceived) {
+                var interrupted = new Error('Chat response ended before a terminal event');
+                if (h.signal && h.signal.aborted) interrupted.name = 'AbortError';
+                else interrupted.code = 'stream_interrupted';
+                throw interrupted;
+              }
               if (h.onComplete) h.onComplete();
               return;
             }
@@ -81,6 +89,7 @@
         return pump();
       })
       .catch(function (err) {
+        if (terminalReceived) return;
         if (err && err.name === 'AbortError') {
           if (h.onAbort) h.onAbort();
           return;
@@ -123,7 +132,11 @@
   function requestJSON(url, options, onOk, onError) {
     fetch(url, options)
       .then(function (resp) {
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        if (!resp.ok) {
+          const error = new Error('HTTP ' + resp.status);
+          error.status = resp.status;
+          throw error;
+        }
         return resp.json();
       })
       .then(function (payload) {
@@ -134,10 +147,25 @@
       });
   }
 
-  function saveTrip(itinerary, onOk, onError) {
-    requestJSON(API_BASE + '/api/trips', {
+  function checkTrip(itinerary, onOk, onError) {
+    requestJSON(API_BASE + '/api/trips/check', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(itinerary)
+    }, onOk, onError);
+  }
+
+  function makeSaveKey() {
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function saveTrip(itinerary, onOk, onError, saveKey) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (saveKey) headers['Idempotency-Key'] = saveKey;
+    requestJSON(API_BASE + '/api/trips', {
+      method: 'POST',
+      headers: headers,
       body: JSON.stringify(itinerary)
     }, onOk, onError);
   }
@@ -150,10 +178,12 @@
     requestJSON(API_BASE + '/api/trips', undefined, onOk, onError);
   }
 
-  function updateTrip(id, itinerary, onOk, onError) {
+  function updateTrip(id, itinerary, onOk, onError, updatedAt) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (updatedAt) headers['X-Trip-Updated-At'] = updatedAt;
     requestJSON(API_BASE + '/api/trips/' + encodeURIComponent(id), {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify(itinerary)
     }, onOk, onError);
   }
@@ -162,8 +192,10 @@
   window.TravelMate.api = {
     chatStream: chatStream,
     saveTrip: saveTrip,
+    makeSaveKey: makeSaveKey,
     getTrip: getTrip,
     listTrips: listTrips,
-    updateTrip: updateTrip
+    updateTrip: updateTrip,
+    checkTrip: checkTrip
   };
 })();

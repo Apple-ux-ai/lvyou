@@ -87,6 +87,22 @@ describe("TravelMate API client", () => {
     expect(received.done).toEqual({ id: "chat-1" });
   });
 
+  test.each(["done", "error"])("settles once when %s is followed by EOF", async (terminal) => {
+    const api = loadApi(() => Promise.resolve(sseResponse([
+      `event: ${terminal}\ndata: {"code":"session_expired"}\n\n`,
+      'event: error\ndata: {"code":"unexpected_late_error"}\n\n'
+    ])));
+    const onDone = vi.fn();
+    const onError = vi.fn();
+    const onAbort = vi.fn();
+
+    await api.chatStream("查询", { onDone, onError, onAbort });
+
+    expect(onDone).toHaveBeenCalledTimes(terminal === "done" ? 1 : 0);
+    expect(onError).toHaveBeenCalledTimes(terminal === "error" ? 1 : 0);
+    expect(onAbort).not.toHaveBeenCalled();
+  });
+
   test("sends the session id and bounded conversation history", async () => {
     let request;
     const api = loadApi((url, options) => {
@@ -183,11 +199,13 @@ describe("TravelMate API client", () => {
     });
     const onOk = vi.fn();
 
-    api.saveTrip(itinerary, onOk);
+    const saveKey = "e853e032cebc42e699ebc7e10756ca4c";
+    api.saveTrip(itinerary, onOk, undefined, saveKey);
     await vi.waitFor(() => expect(onOk).toHaveBeenCalledWith(savedTrip));
 
     expect(request.url).toBe("http://test/api/trips");
     expect(request.options.method).toBe("POST");
+    expect(request.options.headers["Idempotency-Key"]).toBe(saveKey);
     expect(JSON.parse(request.options.body)).toEqual(itinerary);
   });
 

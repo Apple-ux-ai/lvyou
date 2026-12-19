@@ -2,11 +2,15 @@
 import json
 import os
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
 from app.models.schemas import Itinerary, Trip
+
+
+class TripVersionConflict(Exception):
+    """The saved trip no longer matches the editor’s loaded version."""
 
 
 class TripStore:
@@ -58,20 +62,21 @@ class TripStore:
             (trip_id,),
         ).fetchone()
 
-    def create(self, itinerary: Itinerary) -> Trip:
-        now = self._now()
-        trip = Trip(id=uuid4().hex, created_at=now, updated_at=now, **itinerary.model_dump())
-        self._connect().execute(
-            "INSERT INTO trips (id, created_at, updated_at, payload) VALUES (?, ?, ?, ?)",
-            (
-                trip.id,
-                trip.created_at.isoformat(),
-                trip.updated_at.isoformat(),
-                json.dumps(itinerary.model_dump(mode="json"), ensure_ascii=False),
-            ),
-        )
-        self._connect().commit()
-        return trip
+    def create(self, itinerary: Itinerary, *, idempotency_key: str | None = None) -> Trip:
+        now = self._now().isoformat()
+        # Keep caller keys separate from legacy random IDs. The primary key
+        # deduplicates even if two retries reach different server processes.
+        trip_id = f"save-{idempotency_key}" if idempotency_key else uuid4().hex
+        connection = self._connect()
+        with connection:
+            connection.execute(
+                "INSERT INTO trips (id, created_at, updated_at, payload) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(id) DO NOTHING",
+                (trip_id, now, now, json.dumps(itinerary.model_dump(mode="json"), ensure_ascii=False)),
+            )
+            row = self._find_row(trip_id)
+            assert row is not None
+            return self._to_trip(row)
 
     def list(self) -> list[Trip]:
         rows = self._connect().execute(
@@ -83,27 +88,34 @@ class TripStore:
         row = self._find_row(trip_id)
         return self._to_trip(row) if row else None
 
-    def update(self, trip_id: str, itinerary: Itinerary) -> Trip | None:
-        existing = self._find_row(trip_id)
-        if existing is None:
-            return None
-
-        updated = Trip(
-            id=trip_id,
-            created_at=datetime.fromisoformat(existing["created_at"]),
-            updated_at=self._now(),
-            **itinerary.model_dump(),
-        )
-        self._connect().execute(
-            "UPDATE trips SET updated_at = ?, payload = ? WHERE id = ?",
-            (
-                updated.updated_at.isoformat(),
-                json.dumps(itinerary.model_dump(mode="json"), ensure_ascii=False),
-                trip_id,
-            ),
-        )
-        self._connect().commit()
-        return updated
+    def update(
+        self, trip_id: str, itinerary: Itinerary, *, expected_updated_at: datetime | None = None
+    ) -> Trip | None:
+        connection = self._connect()
+        with connection:
+            # Lock before reading the revision so concurrent writers cannot both pass.
+            connection.execute("BEGIN IMMEDIATE")
+            existing = self._find_row(trip_id)
+            if existing is None:
+                return None
+            previous = datetime.fromisoformat(existing["updated_at"])
+            if expected_updated_at is not None and expected_updated_at != previous:
+                raise TripVersionConflict
+            updated = Trip(
+                id=trip_id,
+                created_at=datetime.fromisoformat(existing["created_at"]),
+                updated_at=max(self._now(), previous + timedelta(microseconds=1)),
+                **itinerary.model_dump(),
+            )
+            connection.execute(
+                "UPDATE trips SET updated_at = ?, payload = ? WHERE id = ?",
+                (
+                    updated.updated_at.isoformat(),
+                    json.dumps(itinerary.model_dump(mode="json"), ensure_ascii=False),
+                    trip_id,
+                ),
+            )
+            return updated
 
     def close(self) -> None:
         if self._connection is not None:
